@@ -70,10 +70,10 @@ internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): Market
         totalImbalanceQuantity = incoming.totalImbalanceQuantity ?: previous.totalImbalanceQuantity,
         marketImbalanceQuantity = incoming.marketImbalanceQuantity ?: previous.marketImbalanceQuantity,
         casEligible = incoming.casEligible ?: previous.casEligible,
-        marketDepth = if (incoming.feedMode == "fullFeed" || incoming.feedMode == "firstLevelWithGreeks") {
-            incoming.marketDepth
-        } else incoming.marketDepth.ifEmpty { previous.marketDepth },
-        ohlc = if (incoming.feedMode == "fullFeed") incoming.ohlc else incoming.ohlc.ifEmpty { previous.ohlc },
+        marketDepth = if (incoming.marketDepthPresent) incoming.marketDepth else previous.marketDepth,
+        marketDepthPresent = incoming.marketDepthPresent || previous.marketDepthPresent,
+        ohlc = if (incoming.ohlcPresent) incoming.ohlc else previous.ohlc,
+        ohlcPresent = incoming.ohlcPresent || previous.ohlcPresent,
         aggregatedOhlc = incoming.aggregatedOhlc.ifEmpty { previous.aggregatedOhlc },
         optionGreeks = incoming.optionGreeks ?: previous.optionGreeks,
         fullFeedReceivedAt = if (isFullObservation) incoming.receivedAt else previous.fullFeedReceivedAt
@@ -404,7 +404,9 @@ class MarketStreamController(
                         marketImbalanceQuantity = quote.optLong("market_imbalance_quantity", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE },
                         casEligible = if (quote.has("cas_eligible")) quote.optBoolean("cas_eligible") else null,
                         marketDepth = depth,
+                        marketDepthPresent = quote.has("market_depth"),
                         ohlc = ohlc,
+                        ohlcPresent = quote.has("ohlc"),
                         optionGreeks = greeks
                     ))
                 }
