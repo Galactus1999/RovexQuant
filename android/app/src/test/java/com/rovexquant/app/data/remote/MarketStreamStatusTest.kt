@@ -1,6 +1,7 @@
 package com.rovexquant.app.data.remote
 
 import com.rovexquant.app.data.model.MarketDepthLevel
+import com.rovexquant.app.data.model.MarketOhlc
 import com.rovexquant.app.data.model.MarketTick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,4 +65,47 @@ class MarketStreamStatusTest {
         val incoming = tick("VALID", price = 25_010.0).copy(feedMode = "fullFeed")
         assertTrue(mergeMarketTick(previous, incoming).marketDepth.isEmpty())
     }
+    @Test fun liveI1SnapshotsAggregateIntoFiveMinuteBarsWithoutDoubleCountingVolume() {
+        val aggregator = LiveCandleAggregator()
+        fun tick(timestamp: String, open: Double, high: Double, low: Double, close: Double, volume: Long) =
+            MarketTick(
+                instrumentKey = "NSE_EQ|RELIANCE",
+                lastPrice = close,
+                previousClose = 100.0,
+                changePercent = 0.0,
+                exchangeTimestamp = timestamp,
+                receivedAt = timestamp,
+                quality = "VALID",
+                feedMode = "fullFeed",
+                ohlc = listOf(MarketOhlc("I1", open, high, low, close, volume, timestamp))
+            )
+
+        aggregator.update(tick("2026-11-23T09:15:00Z", 100.0, 102.0, 99.0, 101.0, 100L))
+        aggregator.update(tick("2026-11-23T09:16:00Z", 101.0, 104.0, 100.0, 103.0, 150L))
+        val updateSameMinute = tick("2026-11-23T09:16:00Z", 101.0, 105.0, 100.0, 104.0, 175L)
+        val bars = aggregator.update(updateSameMinute)
+
+        val fiveMinute = bars.first { it.interval == "A5" }
+        assertEquals(100.0, fiveMinute.open, 0.0)
+        assertEquals(105.0, fiveMinute.high, 0.0)
+        assertEquals(99.0, fiveMinute.low, 0.0)
+        assertEquals(104.0, fiveMinute.close, 0.0)
+        assertEquals(275L, fiveMinute.volume)
+    }
+
+    @Test fun liveCandleAggregatorDoesNotInventBarsWithoutOfficialOneMinuteSource() {
+        val aggregator = LiveCandleAggregator()
+        val tick = MarketTick(
+            instrumentKey = "NSE_EQ|RELIANCE",
+            lastPrice = 100.0,
+            previousClose = 99.0,
+            changePercent = 1.0,
+            exchangeTimestamp = "2026-11-23T09:15:00Z",
+            receivedAt = "2026-11-23T09:15:00Z",
+            quality = "VALID",
+            feedMode = "ltpc"
+        )
+        assertTrue(aggregator.update(tick).isEmpty())
+    }
+
 }
