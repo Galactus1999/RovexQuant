@@ -56,8 +56,6 @@ data class MarketTick(
     val impliedVolatility: Double? = null,
     val totalBuyQuantity: Long? = null,
     val totalSellQuantity: Long? = null,
-    val lowerCircuit: Double? = null,
-    val upperCircuit: Double? = null,
     val indicativeEquilibriumPrice: Double? = null,
     val referencePrice: Double? = null,
     val indicativeEquilibriumQuantity: Long? = null,
