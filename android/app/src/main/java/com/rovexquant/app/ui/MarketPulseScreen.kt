@@ -162,9 +162,11 @@ fun MarketPulseScreen(
             )
         }
     }
-    val liveSectorCount = sectorTiles.count { it.isFresh }
     val observedSectorCount = sectorTiles.count {
         it.changePercent?.isFinite() == true && it.lastPrice?.let { price -> price.isFinite() && price > 0.0 } == true
+    }
+    val liveSectorCount = sectorTiles.count { it.isFresh && it.changePercent?.isFinite() == true &&
+        it.lastPrice?.let { price -> price.isFinite() && price > 0.0 } == true
     }
     val exchangeClock = latestTick?.exchangeTimestamp?.substringAfter("T")?.take(8) ?: "unavailable"
     val receiveClock = latestTick?.receivedAt?.substringAfter("T")?.take(8) ?: "unavailable"
