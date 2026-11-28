@@ -106,10 +106,15 @@ internal class LiveCandleAggregator(
             byMinute.remove(oldest)
         }
         val ordered = byMinute.entries.sortedBy { it.key }
+        val marketZone = java.time.ZoneId.of("Asia/Kolkata")
+        val sessionStart = instant.atZone(marketZone).toLocalDate()
+            .atTime(9, 15).atZone(marketZone).toInstant()
+        val elapsedFromOpen = java.time.Duration.between(sessionStart, instant).seconds
+        if (elapsedFromOpen < 0L) return emptyList()
         return listOf(5, 15, 60).mapNotNull { minutes ->
             val bucketSeconds = minutes * 60L
-            val bucketStart = java.time.Instant.ofEpochSecond(
-                (instant.epochSecond / bucketSeconds) * bucketSeconds
+            val bucketStart = sessionStart.plusSeconds(
+                (elapsedFromOpen / bucketSeconds) * bucketSeconds
             )
             val members = ordered.filter { (time, _) ->
                 time.epochSecond >= bucketStart.epochSecond &&
