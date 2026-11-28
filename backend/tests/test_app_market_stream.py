@@ -9,7 +9,7 @@ from rovexquant.auth import AppAuthError, issue_app_session, verify_app_session
 from rovexquant.api.routers import market as market_routes
 from rovexquant.api.main import app
 from rovexquant.market_data import upstox_market_data_pb2
-from rovexquant.market_data.streaming import decode_feed_message
+from rovexquant.market_data.streaming import _INSTRUMENT_KEY, decode_feed_message
 
 
 def configure(monkeypatch):
@@ -572,4 +572,10 @@ def test_decoder_rejects_non_finite_ltp_and_filters_non_finite_greeks():
     assert decoded["quotes"][0]["option_greeks"] == {
         "theta": 0.0, "gamma": 0.0, "vega": 0.0, "rho": 0.0
     }
+
+def test_market_stream_accepts_equity_and_etf_isin_prefixes():
+    assert _INSTRUMENT_KEY.fullmatch("NSE_EQ|INE002A01018")
+    assert _INSTRUMENT_KEY.fullmatch("NSE_EQ|INF204KB17I5")
+    assert _INSTRUMENT_KEY.fullmatch("NSE_INDEX|Nifty 50")
+    assert not _INSTRUMENT_KEY.fullmatch("NSE_EQ|INF204KB17I")
 
