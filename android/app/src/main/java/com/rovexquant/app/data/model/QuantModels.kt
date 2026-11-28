@@ -63,7 +63,9 @@ data class MarketTick(
     val marketImbalanceQuantity: Long? = null,
     val casEligible: Boolean? = null,
     val marketDepth: List<MarketDepthLevel> = emptyList(),
+    val marketDepthPresent: Boolean = false,
     val ohlc: List<MarketOhlc> = emptyList(),
+    val ohlcPresent: Boolean = false,
     val aggregatedOhlc: List<MarketOhlc> = emptyList(),
     val optionGreeks: OptionGreeks? = null
 )
