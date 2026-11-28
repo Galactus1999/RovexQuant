@@ -61,8 +61,6 @@ class MarketStreamStatusTest {
         assertEquals(setOf("NSE_INDEX|Nifty 50", "NSE_EQ|RELIANCE"), merged.keys)
         assertTrue(merged.values.all { it.quality == "VALID" })
     }
-}
-
 
     @Test fun sparseLtpcUpdateRetainsLastFullFeedSnapshotAndItsTimestamp() {
         val full = tick("VALID").copy(
@@ -98,3 +96,4 @@ class MarketStreamStatusTest {
         assertEquals(25_000.0, merged.averageTradedPrice ?: 0.0, 0.0)
         assertEquals("2026-11-23T10:31:00Z", merged.fullFeedReceivedAt)
     }
+}
