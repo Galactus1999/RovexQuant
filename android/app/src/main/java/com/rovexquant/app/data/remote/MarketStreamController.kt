@@ -48,7 +48,33 @@ internal fun mergeLatestMarketTicks(
     destination: MutableMap<String, MarketTick>,
     incoming: List<MarketTick>
 ) {
-    incoming.forEach { tick -> destination[tick.instrumentKey] = tick }
+    incoming.forEach { tick ->
+        val previous = destination[tick.instrumentKey]
+        destination[tick.instrumentKey] = if (previous == null) tick else mergeMarketTick(previous, tick)
+    }
+}
+
+internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): MarketTick {
+    val isFullObservation = incoming.feedMode == "fullFeed" || incoming.feedMode == "firstLevelWithGreeks"
+    return incoming.copy(
+        lastTradeQuantity = incoming.lastTradeQuantity ?: previous.lastTradeQuantity,
+        averageTradedPrice = incoming.averageTradedPrice ?: previous.averageTradedPrice,
+        volumeTradedToday = incoming.volumeTradedToday ?: previous.volumeTradedToday,
+        openInterest = incoming.openInterest ?: previous.openInterest,
+        impliedVolatility = incoming.impliedVolatility ?: previous.impliedVolatility,
+        totalBuyQuantity = incoming.totalBuyQuantity ?: previous.totalBuyQuantity,
+        totalSellQuantity = incoming.totalSellQuantity ?: previous.totalSellQuantity,
+        indicativeEquilibriumPrice = incoming.indicativeEquilibriumPrice ?: previous.indicativeEquilibriumPrice,
+        referencePrice = incoming.referencePrice ?: previous.referencePrice,
+        indicativeEquilibriumQuantity = incoming.indicativeEquilibriumQuantity ?: previous.indicativeEquilibriumQuantity,
+        totalImbalanceQuantity = incoming.totalImbalanceQuantity ?: previous.totalImbalanceQuantity,
+        marketImbalanceQuantity = incoming.marketImbalanceQuantity ?: previous.marketImbalanceQuantity,
+        casEligible = incoming.casEligible ?: previous.casEligible,
+        marketDepth = incoming.marketDepth.ifEmpty { previous.marketDepth },
+        ohlc = incoming.ohlc.ifEmpty { previous.ohlc },
+        optionGreeks = incoming.optionGreeks ?: previous.optionGreeks,
+        fullFeedReceivedAt = if (isFullObservation) incoming.receivedAt else previous.fullFeedReceivedAt
+    )
 }
 
 class MarketStreamController(
@@ -302,6 +328,9 @@ class MarketStreamController(
                         quality = quote.optString("quality", "UNKNOWN"),
                         lastTradeQuantity = quote.optLong("last_trade_quantity", -1L).takeIf { it >= 0 },
                         feedMode = quote.optString("feed_mode").takeIf { it.isNotBlank() },
+                        fullFeedReceivedAt = quote.optString("received_at").takeIf {
+                            quote.optString("feed_mode") == "fullFeed" || quote.optString("feed_mode") == "firstLevelWithGreeks"
+                        },
                         averageTradedPrice = quote.optDouble("average_traded_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
                         volumeTradedToday = quote.optLong("volume_traded_today", -1L).takeIf { it >= 0 },
                         openInterest = quote.optDouble("open_interest", Double.NaN).takeIf { it.isFinite() && it > 0 },
