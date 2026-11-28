@@ -152,14 +152,20 @@ fun MarketPulseScreen(
             SectorHeatmapTile(
                 label = sector.sector,
                 benchmark = sector.benchmark,
-                changePercent = quote?.changePercent?.takeIf { fresh },
-                lastPrice = quote?.lastPrice?.takeIf { fresh },
+                // Keep the last real observation available for a muted, explicitly
+                // non-live tile. Do not discard it merely because the market is closed.
+                changePercent = quote?.changePercent?.takeIf { it.isFinite() },
+                lastPrice = quote?.lastPrice?.takeIf { it.isFinite() && it > 0.0 },
                 receivedAt = quote?.receivedAt,
+                exchangeTimestamp = quote?.exchangeTimestamp,
                 isFresh = fresh
             )
         }
     }
     val liveSectorCount = sectorTiles.count { it.isFresh }
+    val observedSectorCount = sectorTiles.count {
+        it.changePercent?.isFinite() == true && it.lastPrice?.let { price -> price.isFinite() && price > 0.0 } == true
+    }
     val exchangeClock = latestTick?.exchangeTimestamp?.substringAfter("T")?.take(8) ?: "unavailable"
     val receiveClock = latestTick?.receivedAt?.substringAfter("T")?.take(8) ?: "unavailable"
 
@@ -181,6 +187,7 @@ fun MarketPulseScreen(
             SectorHeatmapDialog(
                 sectors = sectorTiles,
                 liveCount = liveSectorCount,
+                observedCount = observedSectorCount,
                 onDismiss = { showSectorHeatmap = false },
                 onSelectSector = { sector ->
                     showSectorHeatmap = false
