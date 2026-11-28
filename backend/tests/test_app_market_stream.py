@@ -489,7 +489,7 @@ def test_full_feed_decodes_depth_ohlc_volume_oi_and_greeks():
     candle.ts = int(time.time() * 1000)
     market.optionGreeks.delta = 0.52
     market.optionGreeks.theta = -4.2
-    market.optionGreeks.gamma = 0.03
+    market.optionGreeks.gamma = 0.0
     market.optionGreeks.vega = 8.1
     market.optionGreeks.rho = 0.7
 
@@ -513,6 +513,7 @@ def test_full_feed_decodes_depth_ohlc_volume_oi_and_greeks():
     assert quote["ohlc"][0]["volume"] == 987654
     assert quote["option_greeks"]["delta"] == 0.52
     assert quote["option_greeks"]["theta"] == -4.2
+    assert quote["option_greeks"]["gamma"] == 0.0
 
 
 def test_index_full_feed_decodes_intraday_ohlc_without_equity_depth():
