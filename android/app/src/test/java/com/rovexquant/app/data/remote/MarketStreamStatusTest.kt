@@ -109,4 +109,26 @@ class MarketStreamStatusTest {
         assertTrue(aggregator.update(tick).isEmpty())
     }
 
+    @Test fun hourlyAggregationIsAnchoredToNseSessionOpenAt0915() {
+        val aggregator = LiveCandleAggregator()
+        fun tick(timestamp: String, close: Double) = MarketTick(
+            instrumentKey = "NSE_EQ|RELIANCE",
+            lastPrice = close,
+            previousClose = 100.0,
+            changePercent = 0.0,
+            exchangeTimestamp = timestamp,
+            receivedAt = timestamp,
+            quality = "VALID",
+            feedMode = "fullFeed",
+            ohlc = listOf(MarketOhlc("I1", close, close, close, close, 10L, timestamp))
+        )
+        aggregator.update(tick("2026-11-23T03:45:00Z", 100.0))
+        val bars = aggregator.update(tick("2026-11-23T04:15:00Z", 110.0))
+        val hourly = bars.first { it.interval == "A60" }
+        assertEquals("2026-11-23T03:45:00Z", hourly.timestamp)
+        assertEquals(100.0, hourly.open, 0.0)
+        assertEquals(110.0, hourly.close, 0.0)
+        assertEquals(20L, hourly.volume)
+    }
+
 }
