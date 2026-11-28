@@ -493,7 +493,7 @@ class FakeQuantRepository(
         session: QuantSession,
         onStatus: (String) -> Unit,
         onTicks: (List<MarketTick>) -> Unit,
-        subscriptionMode: String = "ltpc"
+        subscriptionMode: String
     ): MarketStream = object : MarketStream {
         override fun start(instrumentKeys: List<String>) {
             marketStreamStartCount += 1
