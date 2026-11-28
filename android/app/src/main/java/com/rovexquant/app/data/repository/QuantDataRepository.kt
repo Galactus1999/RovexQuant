@@ -127,6 +127,7 @@ interface QuantDataRepository {
     fun createMarketStream(
         session: QuantSession,
         onStatus: (String) -> Unit,
-        onTicks: (List<MarketTick>) -> Unit
+        onTicks: (List<MarketTick>) -> Unit,
+        subscriptionMode: String = "ltpc"
     ): MarketStream
 }
