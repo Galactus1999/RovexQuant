@@ -611,7 +611,7 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
         composeRule.onNodeWithText(
             "Full Feed is active only for NIFTY 50, NIFTY BANK and equities marked with the Depth button. Selected equities: 1/1,998."
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
     }
 }
 
