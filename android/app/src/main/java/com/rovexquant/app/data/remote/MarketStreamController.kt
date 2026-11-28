@@ -3,6 +3,9 @@ package com.rovexquant.app.data.remote
 import android.os.Handler
 import android.os.Looper
 import com.rovexquant.app.data.model.MarketTick
+import com.rovexquant.app.data.model.MarketDepthLevel
+import com.rovexquant.app.data.model.MarketOhlc
+import com.rovexquant.app.data.model.OptionGreeks
 import com.rovexquant.app.data.model.QuantSession
 import com.rovexquant.app.data.repository.MarketStream
 import kotlinx.coroutines.channels.BufferOverflow
@@ -51,7 +54,8 @@ internal fun mergeLatestMarketTicks(
 class MarketStreamController(
     private val session: QuantSession,
     private val onStatus: (String) -> Unit,
-    private val onTicks: (List<MarketTick>) -> Unit
+    private val onTicks: (List<MarketTick>) -> Unit,
+    private val subscriptionMode: String = "ltpc"
 ) : MarketStream {
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
@@ -114,8 +118,16 @@ class MarketStreamController(
             emitStatus("No verified NSE instruments found")
             return
         }
-        if (keys.size > 5000) {
-            emitStatus("NSE universe exceeds Upstox LTPC subscription limit (5,000)")
+        val maximumKeys = when (subscriptionMode) {
+            "ltpc" -> 5000
+            "full" -> 2000
+            else -> {
+                emitStatus("Unsupported Upstox subscription mode")
+                return
+            }
+        }
+        if (keys.size > maximumKeys) {
+            emitStatus("Instrument selection exceeds Upstox $subscriptionMode subscription limit ($maximumKeys)")
             return
         }
         connect()
@@ -149,7 +161,7 @@ class MarketStreamController(
                 emitStatus("Connected · awaiting ticks")
                 val subscription = JSONObject()
                     .put("instrument_keys", JSONArray(keys))
-                    .put("mode", "ltpc")
+                    .put("mode", subscriptionMode)
                 if (!webSocket.send(subscription.toString())) {
                     emitStatus("Subscription send rejected · reconnecting")
                     webSocket.cancel()
@@ -230,14 +242,70 @@ class MarketStreamController(
                     val key = quote.optString("instrument_key")
                     val ltp = quote.optDouble("last_price", Double.NaN)
                     if (key.isBlank() || !ltp.isFinite() || ltp <= 0.0) continue
+                    val depthJson = quote.optJSONArray("market_depth")
+                    val depth = buildList {
+                        if (depthJson != null) for (depthIndex in 0 until depthJson.length()) {
+                            val level = depthJson.optJSONObject(depthIndex) ?: continue
+                            add(MarketDepthLevel(
+                                bidPrice = level.optDouble("bid_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                                bidQuantity = level.optLong("bid_quantity", -1L).takeIf { it >= 0 },
+                                askPrice = level.optDouble("ask_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                                askQuantity = level.optLong("ask_quantity", -1L).takeIf { it >= 0 }
+                            ))
+                        }
+                    }
+                    val ohlcJson = quote.optJSONArray("ohlc")
+                    val ohlc = buildList {
+                        if (ohlcJson != null) for (candleIndex in 0 until ohlcJson.length()) {
+                            val candle = ohlcJson.optJSONObject(candleIndex) ?: continue
+                            val open = candle.optDouble("open", Double.NaN)
+                            val high = candle.optDouble("high", Double.NaN)
+                            val low = candle.optDouble("low", Double.NaN)
+                            val close = candle.optDouble("close", Double.NaN)
+                            if (!open.isFinite() || !high.isFinite() || !low.isFinite() || !close.isFinite()) continue
+                            add(MarketOhlc(
+                                interval = candle.optString("interval"),
+                                open = open, high = high, low = low, close = close,
+                                volume = candle.optLong("volume", -1L).takeIf { it >= 0 },
+                                timestamp = candle.optString("timestamp").takeIf { it.isNotBlank() && it != "null" }
+                            ))
+                        }
+                    }
+                    val greeksJson = quote.optJSONObject("option_greeks")
+                    val greeks = greeksJson?.let {
+                        OptionGreeks(
+                            delta = it.optDouble("delta", Double.NaN).takeIf(Double::isFinite),
+                            theta = it.optDouble("theta", Double.NaN).takeIf(Double::isFinite),
+                            gamma = it.optDouble("gamma", Double.NaN).takeIf(Double::isFinite),
+                            vega = it.optDouble("vega", Double.NaN).takeIf(Double::isFinite),
+                            rho = it.optDouble("rho", Double.NaN).takeIf(Double::isFinite)
+                        )
+                    }
                     add(MarketTick(
                         instrumentKey = key,
                         lastPrice = ltp,
-                        previousClose = quote.optDouble("previous_close").takeIf { it.isFinite() && it > 0 },
-                        changePercent = quote.optDouble("change_percent").takeIf { it.isFinite() },
+                        previousClose = quote.optDouble("previous_close", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        changePercent = quote.optDouble("change_percent", Double.NaN).takeIf(Double::isFinite),
                         exchangeTimestamp = quote.optString("exchange_timestamp").takeIf { it.isNotBlank() && it != "null" },
                         receivedAt = quote.optString("received_at"),
-                        quality = quote.optString("quality", "UNKNOWN")
+                        quality = quote.optString("quality", "UNKNOWN"),
+                        lastTradeQuantity = quote.optLong("last_trade_quantity", -1L).takeIf { it >= 0 },
+                        feedMode = quote.optString("feed_mode").takeIf { it.isNotBlank() },
+                        averageTradedPrice = quote.optDouble("average_traded_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        volumeTradedToday = quote.optLong("volume_traded_today", -1L).takeIf { it >= 0 },
+                        openInterest = quote.optDouble("open_interest", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        impliedVolatility = quote.optDouble("implied_volatility", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        totalBuyQuantity = quote.optLong("total_buy_quantity", -1L).takeIf { it >= 0 },
+                        totalSellQuantity = quote.optLong("total_sell_quantity", -1L).takeIf { it >= 0 },
+                        indicativeEquilibriumPrice = quote.optDouble("indicative_equilibrium_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        referencePrice = quote.optDouble("reference_price", Double.NaN).takeIf { it.isFinite() && it > 0 },
+                        indicativeEquilibriumQuantity = quote.optLong("indicative_equilibrium_quantity", -1L).takeIf { it >= 0 },
+                        totalImbalanceQuantity = quote.optLong("total_imbalance_quantity", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE },
+                        marketImbalanceQuantity = quote.optLong("market_imbalance_quantity", Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE },
+                        casEligible = if (quote.has("cas_eligible")) quote.optBoolean("cas_eligible") else null,
+                        marketDepth = depth,
+                        ohlc = ohlc,
+                        optionGreeks = greeks
                     ))
                 }
             }
