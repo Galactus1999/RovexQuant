@@ -79,6 +79,56 @@ internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): Market
     )
 }
 
+/**
+ * Builds bounded 5m/15m/1h bars from Upstox's live I1 candle snapshots.
+ * The I1 row is replaced by timestamp on each update, so cumulative minute
+ * volume is never double-counted when Upstox refreshes the same minute.
+ */
+internal class LiveCandleAggregator(
+    private val maxMinuteBarsPerInstrument: Int = 500
+) {
+    private val minuteBars = mutableMapOf<String, LinkedHashMap<java.time.Instant, MarketOhlc>>()
+
+    init {
+        require(maxMinuteBarsPerInstrument in 60..10_000)
+    }
+
+    fun update(tick: MarketTick): List<MarketOhlc> {
+        val source = tick.ohlc.firstOrNull { it.interval == "I1" } ?: return emptyList()
+        val instant = runCatching {
+            java.time.Instant.parse(source.timestamp?.replace("+00:00", "Z") ?: return emptyList())
+        }.getOrNull() ?: return emptyList()
+        val byMinute = minuteBars.getOrPut(tick.instrumentKey) { linkedMapOf() }
+        byMinute[instant] = source
+        while (byMinute.size > maxMinuteBarsPerInstrument) {
+            val oldest = byMinute.keys.minOrNull() ?: break
+            byMinute.remove(oldest)
+        }
+        val ordered = byMinute.entries.sortedBy { it.key }
+        return listOf(5, 15, 60).mapNotNull { minutes ->
+            val bucketSeconds = minutes * 60L
+            val bucketStart = java.time.Instant.ofEpochSecond(
+                (instant.epochSecond / bucketSeconds) * bucketSeconds
+            )
+            val members = ordered.filter { (time, _) ->
+                time.epochSecond >= bucketStart.epochSecond &&
+                    time.epochSecond < bucketStart.epochSecond + bucketSeconds
+            }.map { it.value }
+            if (members.isEmpty()) null else MarketOhlc(
+                interval = "A$minutes",
+                open = members.first().open,
+                high = members.maxOf { it.high },
+                low = members.minOf { it.low },
+                close = members.last().close,
+                volume = if (members.all { it.volume != null }) members.sumOf { it.volume!! } else null,
+                timestamp = bucketStart.toString()
+            )
+        }
+    }
+
+    fun clear() = minuteBars.clear()
+}
+
 class MarketStreamController(
     private val session: QuantSession,
     private val onStatus: (String) -> Unit,
@@ -95,6 +145,7 @@ class MarketStreamController(
     private val handler = Handler(Looper.getMainLooper())
     private val supervisor = SupervisorJob()
     private val scope = CoroutineScope(supervisor + Dispatchers.Default)
+    private val candleAggregator = LiveCandleAggregator()
     private val droppedFrames = AtomicLong(0)
     private val malformedFrames = AtomicLong(0)
     private val incomingFrames = Channel<String>(
@@ -171,6 +222,7 @@ class MarketStreamController(
         client.dispatcher.cancelAll()
         client.connectionPool.evictAll()
         scope.cancel()
+        candleAggregator.clear()
     }
 
     private fun emitStatus(value: String) {
@@ -353,9 +405,12 @@ class MarketStreamController(
             }
             if (parsedTicks.isNotEmpty()) {
                 // Chart consumers receive each parsed frame through a bounded flow.
-                // The dashboard separately coalesces latest-per-instrument snapshots.
-                mutableChartTicks.tryEmit(parsedTicks)
-                mergeLatestMarketTicks(latestByInstrument, parsedTicks)
+                // Derived bars are built from authoritative I1 candle snapshots.
+                val enrichedTicks = parsedTicks.map { tick ->
+                    tick.copy(aggregatedOhlc = candleAggregator.update(tick))
+                }
+                mutableChartTicks.tryEmit(enrichedTicks)
+                mergeLatestMarketTicks(latestByInstrument, enrichedTicks)
             }
             if (json.optString("type") == "initial_feed" || json.optString("type") == "live_feed") {
                 attempts = 0
