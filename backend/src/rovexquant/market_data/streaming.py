@@ -184,20 +184,26 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
                 "total_imbalance_quantity": int(full_market.iiqTotal),
                 "market_imbalance_quantity": int(full_market.iiqM),
                 "cas_eligible": bool(full_market.casEligible),
-                "market_depth": _decode_depth(full_market.marketLevel),
-                "ohlc": _decode_ohlc(full_market.marketOHLC),
                 "option_greeks": _decode_greeks(full_market.optionGreeks, full_market.HasField("optionGreeks")),
             })
+            # Protobuf message presence distinguishes an unchanged sparse field
+            # from an explicitly present empty order book/candle collection.
+            if full_market.HasField("marketLevel"):
+                quote["market_depth"] = _decode_depth(full_market.marketLevel)
+            if full_market.HasField("marketOHLC"):
+                quote["ohlc"] = _decode_ohlc(full_market.marketOHLC)
         elif full_index is not None:
-            quote["ohlc"] = _decode_ohlc(full_index.marketOHLC)
+            if full_index.HasField("marketOHLC"):
+                quote["ohlc"] = _decode_ohlc(full_index.marketOHLC)
         elif first_level is not None:
             quote.update({
-                "market_depth": _decode_depth_quotes([first_level.firstDepth]),
                 "volume_traded_today": _nonnegative_int(first_level.vtt),
                 "open_interest": _positive(first_level.oi),
                 "implied_volatility": _positive(first_level.iv),
                 "option_greeks": _decode_greeks(first_level.optionGreeks, first_level.HasField("optionGreeks")),
             })
+            if first_level.HasField("firstDepth"):
+                quote["market_depth"] = _decode_depth_quotes([first_level.firstDepth])
         quotes.append(quote)
 
     result: dict[str, object] = {
