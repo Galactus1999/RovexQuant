@@ -663,7 +663,7 @@ class QuantLoginRegressionTest {
             )
         }
         composeRule.onNodeWithText("-1.25%").assertIsDisplayed()
-        composeRule.onNodeWithText("51,234.50").assertDoesNotExist()
+        composeRule.onNodeWithText("51234.50").assertIsDisplayed()
         composeRule.onNodeWithText("LAST OBSERVED").assertIsDisplayed()
         composeRule.onNodeWithText("Market time 2026-11-27 09:59:58").assertIsDisplayed()
     }
