@@ -74,6 +74,7 @@ internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): Market
             incoming.marketDepth
         } else incoming.marketDepth.ifEmpty { previous.marketDepth },
         ohlc = if (incoming.feedMode == "fullFeed") incoming.ohlc else incoming.ohlc.ifEmpty { previous.ohlc },
+        aggregatedOhlc = incoming.aggregatedOhlc.ifEmpty { previous.aggregatedOhlc },
         optionGreeks = incoming.optionGreeks ?: previous.optionGreeks,
         fullFeedReceivedAt = if (isFullObservation) incoming.receivedAt else previous.fullFeedReceivedAt
     )
