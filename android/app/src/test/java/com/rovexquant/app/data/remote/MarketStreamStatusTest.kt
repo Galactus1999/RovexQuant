@@ -63,7 +63,10 @@ class MarketStreamStatusTest {
 
     @Test fun authoritativeFullFeedSnapshotCanClearPreviouslyObservedDepth() {
         val previous = tick("VALID").copy(feedMode = "fullFeed", marketDepth = listOf(MarketDepthLevel(100.0, 10L, 101.0, 12L)))
-        val incoming = tick("VALID", price = 25_010.0).copy(feedMode = "fullFeed")
+        val incoming = tick("VALID", price = 25_010.0).copy(
+            feedMode = "fullFeed",
+            marketDepthPresent = true
+        )
         assertTrue(mergeMarketTick(previous, incoming).marketDepth.isEmpty())
     }
     @Test fun liveI1SnapshotsAggregateIntoFiveMinuteBarsWithoutDoubleCountingVolume() {
@@ -129,6 +132,29 @@ class MarketStreamStatusTest {
         assertEquals(100.0, hourly.open, 0.0)
         assertEquals(110.0, hourly.close, 0.0)
         assertEquals(20L, hourly.volume)
+    }
+
+    @Test fun sparseFullFeedWithoutDepthFieldRetainsPreviousOrderBook() {
+        val previous = tick("VALID").copy(
+            feedMode = "fullFeed",
+            marketDepth = listOf(MarketDepthLevel(100.0, 10L, 101.0, 12L)),
+            marketDepthPresent = true
+        )
+        val sparse = tick("VALID", price = 25_010.0).copy(feedMode = "fullFeed")
+        val merged = mergeMarketTick(previous, sparse)
+        assertEquals(1, merged.marketDepth.size)
+        assertEquals(100.0, merged.marketDepth.single().bidPrice ?: 0.0, 0.0)
+    }
+
+    @Test fun sparseFullFeedWithoutOhlcFieldRetainsPreviousCandleSnapshot() {
+        val previous = tick("VALID").copy(
+            feedMode = "fullFeed",
+            ohlc = listOf(MarketOhlc("I1", 100.0, 102.0, 99.0, 101.0, 10L, "2026-11-23T09:15:00Z")),
+            ohlcPresent = true
+        )
+        val sparse = tick("VALID", price = 25_010.0).copy(feedMode = "fullFeed")
+        val merged = mergeMarketTick(previous, sparse)
+        assertEquals("I1", merged.ohlc.single().interval)
     }
 
 }
