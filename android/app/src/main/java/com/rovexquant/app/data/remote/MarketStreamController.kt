@@ -311,18 +311,18 @@ class MarketStreamController(
                     val greeksJson = quote.optJSONObject("option_greeks")
                     val greeks = greeksJson?.let {
                         OptionGreeks(
-                            delta = it.optDouble("delta", Double.NaN).takeIf(Double::isFinite),
-                            theta = it.optDouble("theta", Double.NaN).takeIf(Double::isFinite),
-                            gamma = it.optDouble("gamma", Double.NaN).takeIf(Double::isFinite),
-                            vega = it.optDouble("vega", Double.NaN).takeIf(Double::isFinite),
-                            rho = it.optDouble("rho", Double.NaN).takeIf(Double::isFinite)
+                            delta = it.optDouble("delta", Double.NaN).takeIf { it.isFinite() },
+                            theta = it.optDouble("theta", Double.NaN).takeIf { it.isFinite() },
+                            gamma = it.optDouble("gamma", Double.NaN).takeIf { it.isFinite() },
+                            vega = it.optDouble("vega", Double.NaN).takeIf { it.isFinite() },
+                            rho = it.optDouble("rho", Double.NaN).takeIf { it.isFinite() }
                         )
                     }
                     add(MarketTick(
                         instrumentKey = key,
                         lastPrice = ltp,
                         previousClose = quote.optDouble("previous_close", Double.NaN).takeIf { it.isFinite() && it > 0 },
-                        changePercent = quote.optDouble("change_percent", Double.NaN).takeIf(Double::isFinite),
+                        changePercent = quote.optDouble("change_percent", Double.NaN).takeIf { it.isFinite() },
                         exchangeTimestamp = quote.optString("exchange_timestamp").takeIf { it.isNotBlank() && it != "null" },
                         receivedAt = quote.optString("received_at"),
                         quality = quote.optString("quality", "UNKNOWN"),
