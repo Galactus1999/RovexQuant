@@ -97,3 +97,17 @@ class MarketStreamStatusTest {
         assertEquals("2026-11-23T10:31:00Z", merged.fullFeedReceivedAt)
     }
 }
+
+    @Test fun authoritativeFullFeedSnapshotCanClearPreviouslyObservedDepth() {
+        val previous = tick("VALID").copy(
+            feedMode = "fullFeed",
+            marketDepth = listOf(
+                com.rovexquant.app.data.model.MarketDepthLevel(100.0, 10L, 101.0, 12L)
+            )
+        )
+        val incoming = tick("VALID", price = 25_010.0).copy(feedMode = "fullFeed")
+        val merged = mergeMarketTick(previous, incoming)
+
+        assertTrue(merged.marketDepth.isEmpty())
+    }
+\n}\n
