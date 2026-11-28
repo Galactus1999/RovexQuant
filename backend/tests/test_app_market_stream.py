@@ -579,3 +579,21 @@ def test_market_stream_accepts_equity_and_etf_isin_prefixes():
     assert _INSTRUMENT_KEY.fullmatch("NSE_INDEX|Nifty 50")
     assert not _INSTRUMENT_KEY.fullmatch("NSE_EQ|INF204KB17I")
 
+def test_sparse_full_feed_preserves_protobuf_presence_for_depth_and_ohlc():
+    response = upstox_market_data_pb2.FeedResponse()
+    response.type = upstox_market_data_pb2.live_feed
+    market = response.feeds["NSE_EQ|INE002A01018"].fullFeed.marketFF
+    market.ltpc.ltp = 1505.0
+    market.ltpc.cp = 1490.0
+    market.ltpc.ltt = int(time.time() * 1000)
+
+    sparse = decode_feed_message(response.SerializeToString())["quotes"][0]
+    assert "market_depth" not in sparse
+    assert "ohlc" not in sparse
+
+    market.marketLevel.SetInParent()
+    market.marketOHLC.SetInParent()
+    explicit_empty = decode_feed_message(response.SerializeToString())["quotes"][0]
+    assert explicit_empty["market_depth"] == []
+    assert explicit_empty["ohlc"] == []
+
