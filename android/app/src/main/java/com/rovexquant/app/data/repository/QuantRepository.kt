@@ -313,6 +313,7 @@ class QuantRepository(context: Context) : QuantDataRepository {
     override fun createMarketStream(
         session: QuantSession,
         onStatus: (String) -> Unit,
-        onTicks: (List<MarketTick>) -> Unit
-    ): MarketStream = MarketStreamController(session, onStatus, onTicks)
+        onTicks: (List<MarketTick>) -> Unit,
+        subscriptionMode: String = "ltpc"
+    ): MarketStream = MarketStreamController(session, onStatus, onTicks, subscriptionMode)
 }
