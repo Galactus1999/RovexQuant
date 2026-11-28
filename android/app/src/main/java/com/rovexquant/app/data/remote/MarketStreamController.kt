@@ -86,7 +86,7 @@ internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): Market
  * volume is never double-counted when Upstox refreshes the same minute.
  */
 internal class LiveCandleAggregator(
-    private val maxMinuteBarsPerInstrument: Int = 500
+    private val maxMinuteBarsPerInstrument: Int = 65
 ) {
     private val minuteBars = mutableMapOf<String, LinkedHashMap<java.time.Instant, MarketOhlc>>()
 
