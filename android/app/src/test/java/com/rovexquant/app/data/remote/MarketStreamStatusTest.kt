@@ -50,6 +50,7 @@ class MarketStreamStatusTest {
         assertEquals(1_250_000L, merged.volumeTradedToday)
         assertEquals(50_000.0, merged.openInterest ?: 0.0, 0.0)
         assertEquals("2026-11-23T10:30:00Z", merged.fullFeedReceivedAt)
+        assertEquals("A5", merged.aggregatedOhlc.single().interval)
     }
 
     @Test fun newFullFeedObservationRefreshesFullFeedTimestampAndValues() {
