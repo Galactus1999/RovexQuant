@@ -173,7 +173,7 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
                 "implied_volatility": _positive(full_market.iv),
                 "total_buy_quantity": _nonnegative_int(full_market.tbq),
                 "total_sell_quantity": _nonnegative_int(full_market.tsq),
-                "indicative_equilibrium_price": _positive(full_market.iep),
+                "indicative_equilibrium_price": _positive(full_market.iep) or quote.get("indicative_equilibrium_price"),
                 "reference_price": _positive(full_market.rp),
                 "indicative_equilibrium_quantity": _nonnegative_int(full_market.ieq),
                 "total_imbalance_quantity": int(full_market.iiqTotal),
@@ -199,7 +199,7 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
         "type": "market_info" if response.type == upstox_market_data_pb2.market_info else (
             "initial_feed" if response.type == upstox_market_data_pb2.initial_feed else "live_feed"
         ),
-        "current_timestamp": _timestamp_ms(response.currentTs),
+        "current_timestamp": response.currentTs,\n        "current_timestamp_iso": _timestamp_ms(response.currentTs),
         "quotes": quotes,
     }
     if response.type == upstox_market_data_pb2.market_info:
