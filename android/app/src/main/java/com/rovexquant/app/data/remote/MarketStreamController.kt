@@ -235,6 +235,17 @@ class MarketStreamController(
                     return
                 }
             }
+            if (json.optString("type") == "market_info") {
+                val status = json.optJSONObject("market_info")?.optJSONObject("segment_status")
+                val equityStatus = status?.optString("NSE_EQ")?.takeIf { it.isNotBlank() && it != "null" }
+                val indexStatus = status?.optString("NSE_INDEX")?.takeIf { it.isNotBlank() && it != "null" }
+                val summary = listOfNotNull(
+                    equityStatus?.let { "NSE_EQ $it" },
+                    indexStatus?.let { "NSE_INDEX $it" }
+                ).joinToString(" · ")
+                emitStatus(if (summary.isNotBlank()) "Exchange status · $summary" else "Exchange status updated")
+                return
+            }
             val quotes = json.optJSONArray("quotes") ?: return
             val parsedTicks = buildList {
                 for (index in 0 until quotes.length()) {
