@@ -38,6 +38,7 @@ data class SectorHeatmapTile(
     val changePercent: Double?,
     val lastPrice: Double?,
     val receivedAt: String?,
+    val exchangeTimestamp: String?,
     val isFresh: Boolean
 )
 
@@ -45,6 +46,7 @@ data class SectorHeatmapTile(
 fun SectorHeatmapDialog(
     sectors: List<SectorHeatmapTile>,
     liveCount: Int,
+    observedCount: Int,
     onDismiss: () -> Unit,
     onSelectSector: (SectorHeatmapTile) -> Unit
 ) {
@@ -75,7 +77,7 @@ fun SectorHeatmapDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "$liveCount / ${sectors.size} sectors with fresh quotes",
+                            "$liveCount live · $observedCount with last observed data / ${sectors.size}",
                             color = Muted,
                             fontSize = 10.sp
                         )
@@ -84,7 +86,7 @@ fun SectorHeatmapDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Each tile shows the sector index move and last price. Tap a tile to open its index chart; this is not constituent breadth or contribution data.",
+                    "Tiles retain the last observed index move when live quotes go stale. LAST OBSERVED is not a live price. Tap a tile to open its index chart; this is not constituent breadth or contribution data.",
                     color = Muted,
                     fontSize = 10.sp
                 )
@@ -97,13 +99,18 @@ fun SectorHeatmapDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(sectors, key = { it.benchmark }) { sector ->
-                        val fresh = sector.isFresh && sector.changePercent?.isFinite() == true
-                        val positive = fresh && sector.changePercent!! >= 0.0
-                        val tileColor = when {
-                            !fresh -> Color(0xFF657386)
+                        val hasObservation = sector.changePercent?.isFinite() == true &&
+                            sector.lastPrice?.let { it.isFinite() && it > 0.0 } == true
+                        val fresh = sector.isFresh && hasObservation
+                        val positive = hasObservation && sector.changePercent!! >= 0.0
+                        val baseTileColor = when {
+                            !hasObservation -> Color(0xFF657386)
                             positive -> Color(0xFF16834F)
                             else -> Color(0xFFC33445)
                         }
+                        // Preserve direction from the last real observation without
+                        // presenting stale data with the same intensity as live data.
+                        val tileColor = baseTileColor.copy(alpha = if (fresh) 1f else 0.58f)
                         Card(
                             onClick = { onSelectSector(sector) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp)
@@ -127,28 +134,38 @@ fun SectorHeatmapDialog(
                                 Text(sector.benchmark, color = Color.White.copy(alpha = 0.82f), fontSize = 8.sp, maxLines = 1)
                                 Spacer(Modifier.height(5.dp))
                                 Text(
-                                    if (fresh) String.format(Locale.US, "%+.2f%%", sector.changePercent)
+                                    if (hasObservation) String.format(Locale.US, "%+.2f%%", sector.changePercent)
                                     else "—",
                                     color = Color.White,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    if (fresh) sector.lastPrice?.let { String.format(Locale.US, "%.2f", it) } ?: ""
-                                    else "STALE",
+                                    if (hasObservation) String.format(Locale.US, "%.2f", sector.lastPrice)
+                                    else "NO DATA",
                                     color = Color.White.copy(alpha = 0.86f),
                                     fontSize = 9.sp
                                 )
-                                if (fresh) Text(
-                                    "Updated " + (sector.receivedAt?.take(19)?.replace("T", " ") ?: "time unavailable"),
-                                    color = Color.White.copy(alpha = 0.78f), fontSize = 7.sp, maxLines = 1
+                                Text(
+                                    when {
+                                        fresh -> "LIVE"
+                                        hasObservation -> "LAST OBSERVED"
+                                        else -> "UNAVAILABLE"
+                                    },
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (hasObservation) Text(
+                                    "Market time " + (sector.exchangeTimestamp?.take(19)?.replace("T", " ") ?: "unavailable"),
+                                    color = Color.White.copy(alpha = 0.82f), fontSize = 7.sp, maxLines = 1
                                 )
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Index-level price change only. Constituent weights, advances/declines and index contribution require a separate validated point-in-time constituent feed.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+                Text("Full-strength tiles are live. Muted green/red tiles show the last received index move and exchange timestamp; they are not live. Grey means no usable observation. Constituent weights, advances/declines and index contribution require a separate validated constituent feed.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -159,7 +176,7 @@ fun SectorHeatmapDialog(
                     Spacer(Modifier.width(12.dp))
                     HeatmapLegend(Color(0xFFC33445), "Negative")
                     Spacer(Modifier.width(12.dp))
-                    HeatmapLegend(Color(0xFF657386), "Stale / unavailable")
+                    HeatmapLegend(Color(0xFF657386), "Unavailable")
                 }
             }
         }
