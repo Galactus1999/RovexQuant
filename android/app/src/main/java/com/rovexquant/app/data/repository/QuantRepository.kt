@@ -314,6 +314,6 @@ class QuantRepository(context: Context) : QuantDataRepository {
         session: QuantSession,
         onStatus: (String) -> Unit,
         onTicks: (List<MarketTick>) -> Unit,
-        subscriptionMode: String = "ltpc"
+        subscriptionMode: String
     ): MarketStream = MarketStreamController(session, onStatus, onTicks, subscriptionMode)
 }
