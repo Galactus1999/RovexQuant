@@ -10,6 +10,7 @@ import com.rovexquant.app.data.model.MarketEquityInstrument
 import com.rovexquant.app.data.model.MarketTick
 import com.rovexquant.app.data.model.MarketIngestionStatus
 import com.rovexquant.app.data.model.QuantSession
+import com.rovexquant.app.data.remote.mergeLatestMarketTicks
 import com.rovexquant.app.data.repository.MarketStream
 import com.rovexquant.app.data.repository.QuantDataRepository
 import com.rovexquant.app.data.repository.QuantRepository
@@ -286,7 +287,9 @@ class QuantWorkspaceViewModel(
             onStatus = { status -> _uiState.update { it.copy(streamStatus = status) } },
             onTicks = { ticks ->
                 _uiState.update { current ->
-                    current.copy(ticks = current.ticks + ticks.associateBy { it.instrumentKey })
+                    val merged = current.ticks.toMutableMap()
+                    mergeLatestMarketTicks(merged, ticks)
+                    current.copy(ticks = merged)
                 }
             }
         )
