@@ -62,3 +62,39 @@ class MarketStreamStatusTest {
         assertTrue(merged.values.all { it.quality == "VALID" })
     }
 }
+
+
+    @Test fun sparseLtpcUpdateRetainsLastFullFeedSnapshotAndItsTimestamp() {
+        val full = tick("VALID").copy(
+            feedMode = "fullFeed",
+            fullFeedReceivedAt = "2026-11-23T10:30:00Z",
+            averageTradedPrice = 24_990.0,
+            volumeTradedToday = 1_250_000L,
+            openInterest = 50_000.0
+        )
+        val sparse = tick("VALID", price = 25_010.0).copy(feedMode = "ltpc")
+        val merged = mergeMarketTick(full, sparse)
+
+        assertEquals(25_010.0, merged.lastPrice, 0.0)
+        assertEquals(24_990.0, merged.averageTradedPrice ?: 0.0, 0.0)
+        assertEquals(1_250_000L, merged.volumeTradedToday)
+        assertEquals(50_000.0, merged.openInterest ?: 0.0, 0.0)
+        assertEquals("2026-11-23T10:30:00Z", merged.fullFeedReceivedAt)
+    }
+
+    @Test fun newFullFeedObservationRefreshesFullFeedTimestampAndValues() {
+        val previous = tick("VALID").copy(
+            feedMode = "fullFeed",
+            fullFeedReceivedAt = "2026-11-23T10:30:00Z",
+            averageTradedPrice = 24_990.0
+        )
+        val incoming = tick("VALID", price = 25_020.0).copy(
+            feedMode = "fullFeed",
+            averageTradedPrice = 25_000.0,
+            receivedAt = "2026-11-23T10:31:00Z"
+        )
+        val merged = mergeMarketTick(previous, incoming)
+
+        assertEquals(25_000.0, merged.averageTradedPrice ?: 0.0, 0.0)
+        assertEquals("2026-11-23T10:31:00Z", merged.fullFeedReceivedAt)
+    }
