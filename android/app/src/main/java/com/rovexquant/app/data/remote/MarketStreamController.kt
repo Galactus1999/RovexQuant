@@ -70,8 +70,10 @@ internal fun mergeMarketTick(previous: MarketTick, incoming: MarketTick): Market
         totalImbalanceQuantity = incoming.totalImbalanceQuantity ?: previous.totalImbalanceQuantity,
         marketImbalanceQuantity = incoming.marketImbalanceQuantity ?: previous.marketImbalanceQuantity,
         casEligible = incoming.casEligible ?: previous.casEligible,
-        marketDepth = incoming.marketDepth.ifEmpty { previous.marketDepth },
-        ohlc = incoming.ohlc.ifEmpty { previous.ohlc },
+        marketDepth = if (incoming.feedMode == "fullFeed" || incoming.feedMode == "firstLevelWithGreeks") {
+            incoming.marketDepth
+        } else incoming.marketDepth.ifEmpty { previous.marketDepth },
+        ohlc = if (incoming.feedMode == "fullFeed") incoming.ohlc else incoming.ohlc.ifEmpty { previous.ohlc },
         optionGreeks = incoming.optionGreeks ?: previous.optionGreeks,
         fullFeedReceivedAt = if (isFullObservation) incoming.receivedAt else previous.fullFeedReceivedAt
     )
