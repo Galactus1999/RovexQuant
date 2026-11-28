@@ -42,7 +42,14 @@ class MarketStreamStatusTest {
     }
 
     @Test fun sparseLtpcUpdateRetainsLastFullFeedSnapshotAndItsTimestamp() {
-        val full = tick("VALID").copy(feedMode = "fullFeed", fullFeedReceivedAt = "2026-11-23T10:30:00Z", averageTradedPrice = 24_990.0, volumeTradedToday = 1_250_000L, openInterest = 50_000.0)
+        val full = tick("VALID").copy(
+            feedMode = "fullFeed",
+            fullFeedReceivedAt = "2026-11-23T10:30:00Z",
+            averageTradedPrice = 24_990.0,
+            volumeTradedToday = 1_250_000L,
+            openInterest = 50_000.0,
+            aggregatedOhlc = listOf(MarketOhlc("A5", 100.0, 105.0, 99.0, 104.0, 275L, "2026-11-23T09:15:00Z"))
+        )
         val sparse = tick("VALID", price = 25_010.0).copy(feedMode = "ltpc")
         val merged = mergeMarketTick(full, sparse)
         assertEquals(25_010.0, merged.lastPrice, 0.0)
