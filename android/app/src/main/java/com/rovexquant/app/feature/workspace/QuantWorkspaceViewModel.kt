@@ -160,18 +160,19 @@ class QuantWorkspaceViewModel(
 
     fun toggleFullFeedInstrument(instrumentKey: String) {
         if (!instrumentKey.startsWith("NSE_EQ|")) return
-        _uiState.update { current ->
-            val updated = current.fullFeedInstrumentKeys.toMutableSet()
-            if (instrumentKey in updated) {
-                updated.remove(instrumentKey)
-            } else if (updated.size < 1998) {
-                updated.add(instrumentKey)
-            } else {
-                return@update current.copy(
-                    streamStatus = "Full Feed watchlist limit reached · 1,998 equities plus two benchmark indices"
-                )
+        val current = _uiState.value
+        if (instrumentKey !in current.fullFeedInstrumentKeys &&
+            current.fullFeedInstrumentKeys.size >= 1998
+        ) {
+            _uiState.update {
+                it.copy(streamStatus = "Full Feed watchlist limit reached · 1,998 equities plus two benchmark indices")
             }
-            current.copy(fullFeedInstrumentKeys = updated)
+            return
+        }
+        _uiState.update { state ->
+            val updated = state.fullFeedInstrumentKeys.toMutableSet()
+            if (!updated.add(instrumentKey)) updated.remove(instrumentKey)
+            state.copy(fullFeedInstrumentKeys = updated)
         }
         if (_uiState.value.marketSubscriptionMode == "full") {
             _uiState.value.session?.let(::startMarketStream)
