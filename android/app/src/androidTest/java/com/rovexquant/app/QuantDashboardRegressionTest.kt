@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.setContent
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -641,4 +642,30 @@ class QuantLoginRegressionTest {
         }
         composeRule.onNodeWithText("Market Pulse").assertIsDisplayed()
     }
+    @Test fun sectorHeatmapKeepsLastObservedMoveWhenLiveQuoteIsStale() {
+        composeRule.setContent {
+            com.rovexquant.app.ui.SectorHeatmapDialog(
+                sectors = listOf(
+                    com.rovexquant.app.ui.SectorHeatmapTile(
+                        label = "Banking",
+                        benchmark = "NIFTY BANK",
+                        changePercent = -1.25,
+                        lastPrice = 51_234.50,
+                        receivedAt = "2026-11-27T10:00:00Z",
+                        exchangeTimestamp = "2026-11-27T09:59:58Z",
+                        isFresh = false
+                    )
+                ),
+                liveCount = 0,
+                observedCount = 1,
+                onDismiss = {},
+                onSelectSector = {}
+            )
+        }
+        composeRule.onNodeWithText("-1.25%").assertIsDisplayed()
+        composeRule.onNodeWithText("51,234.50").assertDoesNotExist()
+        composeRule.onNodeWithText("LAST OBSERVED").assertIsDisplayed()
+        composeRule.onNodeWithText("Market time 2026-11-27 09:59:58").assertIsDisplayed()
+    }
+
 }
