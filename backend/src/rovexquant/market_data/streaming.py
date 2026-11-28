@@ -88,13 +88,14 @@ def _decode_depth(market_level: Any) -> list[dict[str, object]]:
     return levels
 
 
-def _decode_greeks(greeks: Any) -> dict[str, float] | None:
-    values = {
+def _decode_greeks(greeks: Any, present: bool) -> dict[str, float] | None:
+    if not present:
+        return None
+    # A zero Greek is a valid model output, not an absent value.
+    return {
         name: float(getattr(greeks, name))
         for name in ("delta", "theta", "gamma", "vega", "rho")
-        if getattr(greeks, name) != 0
     }
-    return values or None
 
 
 def decode_feed_message(payload: bytes) -> dict[str, object]:
@@ -176,7 +177,7 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
                 "cas_eligible": bool(full_market.casEligible),
                 "market_depth": _decode_depth(full_market.marketLevel),
                 "ohlc": _decode_ohlc(full_market.marketOHLC),
-                "option_greeks": _decode_greeks(full_market.optionGreeks),
+                "option_greeks": _decode_greeks(full_market.optionGreeks, full_market.HasField("optionGreeks")),
             })
         elif full_index is not None:
             quote["ohlc"] = _decode_ohlc(full_index.marketOHLC)
@@ -188,7 +189,7 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
                 "volume_traded_today": _nonnegative_int(first_level.vtt),
                 "open_interest": _positive(first_level.oi),
                 "implied_volatility": _positive(first_level.iv),
-                "option_greeks": _decode_greeks(first_level.optionGreeks),
+                "option_greeks": _decode_greeks(first_level.optionGreeks, first_level.HasField("optionGreeks")),
             })
         quotes.append(quote)
 
