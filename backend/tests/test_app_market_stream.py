@@ -451,3 +451,102 @@ def test_login_rate_limit_throttles_failed_attempts_even_with_spoofed_forwarded_
         assert int(responses[5].headers["Retry-After"]) >= 1
     finally:
         rate_limiter.clear()
+
+
+def test_full_feed_decodes_depth_ohlc_volume_oi_and_greeks():
+    response = upstox_market_data_pb2.FeedResponse()
+    response.type = upstox_market_data_pb2.live_feed
+    response.currentTs = int(time.time() * 1000)
+    market = response.feeds["NSE_EQ|INE002A01018"].fullFeed.marketFF
+    market.ltpc.ltp = 1505.0
+    market.ltpc.cp = 1490.0
+    market.ltpc.ltt = int(time.time() * 1000)
+    market.ltpc.ltq = 12
+    market.atp = 1498.25
+    market.vtt = 987654
+    market.oi = 120000.0
+    market.iv = 18.5
+    market.tbq = 45600
+    market.tsq = 32100
+    market.iep = 1501.0
+    market.rp = 1490.0
+    market.ieq = 250
+    market.iiqTotal = -75
+    market.iiqM = -20
+    market.casEligible = True
+    level = market.marketLevel.bidAskQuote.add()
+    level.bidP = 1504.5
+    level.bidQ = 100
+    level.askP = 1505.5
+    level.askQ = 200
+    candle = market.marketOHLC.ohlc.add()
+    candle.interval = "1d"
+    candle.open = 1492.0
+    candle.high = 1510.0
+    candle.low = 1488.0
+    candle.close = 1505.0
+    candle.vol = 987654
+    candle.ts = int(time.time() * 1000)
+    market.optionGreeks.delta = 0.52
+    market.optionGreeks.theta = -4.2
+    market.optionGreeks.gamma = 0.03
+    market.optionGreeks.vega = 8.1
+    market.optionGreeks.rho = 0.7
+
+    quote = decode_feed_message(response.SerializeToString())["quotes"][0]
+    assert quote["feed_mode"] == "fullFeed"
+    assert quote["last_trade_quantity"] == 12
+    assert quote["average_traded_price"] == 1498.25
+    assert quote["volume_traded_today"] == 987654
+    assert quote["open_interest"] == 120000.0
+    assert quote["implied_volatility"] == 18.5
+    assert quote["total_buy_quantity"] == 45600
+    assert quote["total_sell_quantity"] == 32100
+    assert quote["indicative_equilibrium_price"] == 1501.0
+    assert quote["total_imbalance_quantity"] == -75
+    assert quote["cas_eligible"] is True
+    assert quote["market_depth"] == [{
+        "bid_price": 1504.5, "bid_quantity": 100,
+        "ask_price": 1505.5, "ask_quantity": 200,
+    }]
+    assert quote["ohlc"][0]["interval"] == "1d"
+    assert quote["ohlc"][0]["volume"] == 987654
+    assert quote["option_greeks"]["delta"] == 0.52
+    assert quote["option_greeks"]["theta"] == -4.2
+
+
+def test_index_full_feed_decodes_intraday_ohlc_without_equity_depth():
+    response = upstox_market_data_pb2.FeedResponse()
+    response.type = upstox_market_data_pb2.initial_feed
+    index = response.feeds["NSE_INDEX|Nifty 50"].fullFeed.indexFF
+    index.ltpc.ltp = 24500.0
+    index.ltpc.cp = 24400.0
+    index.ltpc.ltt = int(time.time() * 1000)
+    candle = index.marketOHLC.ohlc.add()
+    candle.interval = "I1"
+    candle.open = 24495.0
+    candle.high = 24502.0
+    candle.low = 24493.0
+    candle.close = 24500.0
+    candle.vol = 0
+    candle.ts = int(time.time() * 1000)
+
+    quote = decode_feed_message(response.SerializeToString())["quotes"][0]
+    assert quote["ohlc"][0]["interval"] == "I1"
+    assert quote["ohlc"][0]["volume"] == 0
+    assert "market_depth" not in quote
+
+
+def test_market_info_message_preserves_segment_and_cas_status():
+    response = upstox_market_data_pb2.FeedResponse()
+    response.type = upstox_market_data_pb2.market_info
+    response.currentTs = int(time.time() * 1000)
+    response.marketInfo.segmentStatus["NSE_EQ"] = upstox_market_data_pb2.NORMAL_OPEN
+    response.marketInfo.casMarketStatus["NSE_EQ"].status = "OPEN"
+    response.marketInfo.casMarketStatus["NSE_EQ"].updatedTime = int(time.time() * 1000)
+
+    decoded = decode_feed_message(response.SerializeToString())
+    assert decoded["type"] == "market_info"
+    assert decoded["market_info"]["segment_status"]["NSE_EQ"] == "NORMAL_OPEN"
+    assert decoded["market_info"]["cas_market_status"]["NSE_EQ"]["status"] == "OPEN"
+    assert decoded["quotes"] == []
