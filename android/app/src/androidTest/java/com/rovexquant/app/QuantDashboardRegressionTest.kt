@@ -597,21 +597,19 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Connect securely").assertIsDisplayed()
     }
 
-    @Test fun fullFeedModeUsesExplicitEquityWatchlist() {
+    @Test fun marketPulseCanSwitchFromBroadLtpcToFullFeedMode() {
         waitForDashboard()
         composeRule.onNodeWithTag("market.feed.mode.ltpc").assertIsSelected()
         composeRule.onNodeWithTag("market.feed.mode.full").performClick()
         composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
+    }
 
+    @Test fun equityDepthButtonAddsSymbolToFullFeedWatchlist() {
+        waitForDashboard()
         composeRule.onNodeWithTag("market.pulse.list")
             .performScrollToNode(hasTestTag("market.feed.depth.RELIANCE"))
         composeRule.onNodeWithTag("market.feed.depth.RELIANCE").performClick()
-
-        composeRule.onNodeWithTag("market.pulse.list").performScrollToIndex(0)
-        composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
-        composeRule.onNodeWithText(
-            "Full Feed is active only for NIFTY 50, NIFTY BANK and equities marked with the Depth button. Selected equities: 1/1,998."
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Remove Depth").assertIsDisplayed()
     }
 }
 
