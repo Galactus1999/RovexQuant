@@ -455,7 +455,7 @@ fun MarketPulseScreen(
                             Text("Order-book depth unavailable in the latest observation.", color = Muted, fontSize = 9.sp)
                         }
                         Text(
-                            "ATP ${quote?.averageTradedPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ·  Volume ${quote?.volumeTradedToday ?: "—"}  ·  OI ${quote?.openInterest?.toLong() ?: "—"}",
+                            "LTQ ${quote?.lastTradeQuantity ?: "—"}  ·  ATP ${quote?.averageTradedPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ·  Volume ${quote?.volumeTradedToday ?: "—"}  ·  OI ${quote?.openInterest?.toLong() ?: "—"}",
                             color = Muted,
                             fontSize = 9.sp
                         )
@@ -485,6 +485,20 @@ fun MarketPulseScreen(
                             Text(
                                 "Order-flow imbalance ${String.format(Locale.US, "%+.1f%%", imbalance)} (buy vs sell quantity)",
                                 color = if (imbalance >= 0) Mint else Coral,
+                                fontSize = 8.sp
+                            )
+                        }
+                        if (quote?.casEligible != null || quote?.indicativeEquilibriumPrice != null ||
+                            quote?.totalImbalanceQuantity != null
+                        ) {
+                            Text(
+                                "CAS ${if (quote?.casEligible == true) "eligible" else "not eligible / unavailable"}  ·  IEP ${quote?.indicativeEquilibriumPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ·  Ref ${quote?.referencePrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                            Text(
+                                "IEQ ${quote?.indicativeEquilibriumQuantity ?: "—"}  ·  Imbalance ${quote?.totalImbalanceQuantity ?: "—"}  ·  Market imbalance ${quote?.marketImbalanceQuantity ?: "—"}",
+                                color = Muted,
                                 fontSize = 8.sp
                             )
                         }
