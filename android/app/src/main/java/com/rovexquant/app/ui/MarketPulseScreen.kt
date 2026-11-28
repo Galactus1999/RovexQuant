@@ -444,6 +444,13 @@ fun MarketPulseScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                                 fontSize = 9.sp
                             )
+                            quote?.marketDepth?.take(5)?.forEachIndexed { levelIndex, level ->
+                                Text(
+                                    "L${levelIndex + 1}  Bid ${level.bidPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${level.bidQuantity ?: "—"}   |   Ask ${level.askPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${level.askQuantity ?: "—"}",
+                                    color = Muted,
+                                    fontSize = 8.sp
+                                )
+                            }
                         } else {
                             Text("Order-book depth unavailable in the latest observation.", color = Muted, fontSize = 9.sp)
                         }
@@ -462,6 +469,23 @@ fun MarketPulseScreen(
                                 "1m OHLC  O ${String.format(Locale.US, "%.2f", candle.open)}  H ${String.format(Locale.US, "%.2f", candle.high)}  L ${String.format(Locale.US, "%.2f", candle.low)}  C ${String.format(Locale.US, "%.2f", candle.close)}  V ${candle.volume ?: "—"}",
                                 color = Muted,
                                 fontSize = 9.sp
+                            )
+                        }
+                        quote?.aggregatedOhlc?.forEach { candle ->
+                            Text(
+                                "${candle.interval.removePrefix("A")}m aggregate  O ${String.format(Locale.US, "%.2f", candle.open)}  H ${String.format(Locale.US, "%.2f", candle.high)}  L ${String.format(Locale.US, "%.2f", candle.low)}  C ${String.format(Locale.US, "%.2f", candle.close)}  V ${candle.volume ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                        }
+                        val totalBuy = quote?.totalBuyQuantity
+                        val totalSell = quote?.totalSellQuantity
+                        if (totalBuy != null && totalSell != null && totalBuy + totalSell > 0L) {
+                            val imbalance = (totalBuy - totalSell).toDouble() / (totalBuy + totalSell).toDouble() * 100.0
+                            Text(
+                                "Order-flow imbalance ${String.format(Locale.US, "%+.1f%%", imbalance)} (buy vs sell quantity)",
+                                color = if (imbalance >= 0) Mint else Coral,
+                                fontSize = 8.sp
                             )
                         }
                         quote?.optionGreeks?.let { greeks ->
