@@ -551,3 +551,25 @@ def test_market_info_message_preserves_segment_and_cas_status():
     assert decoded["market_info"]["segment_status"]["NSE_EQ"] == "NORMAL_OPEN"
     assert decoded["market_info"]["cas_market_status"]["NSE_EQ"]["status"] == "OPEN"
     assert decoded["quotes"] == []
+
+def test_decoder_rejects_non_finite_ltp_and_filters_non_finite_greeks():
+    response = upstox_market_data_pb2.FeedResponse()
+    response.type = upstox_market_data_pb2.live_feed
+    bad = response.feeds["NSE_EQ|INE002A01018"].ltpc
+    bad.ltp = float("nan")
+    bad.ltt = int(time.time() * 1000)
+
+    good = response.feeds["NSE_EQ|INE040A01034"].fullFeed.marketFF
+    good.ltpc.ltp = 2500.0
+    good.ltpc.cp = 2490.0
+    good.ltpc.ltt = int(time.time() * 1000)
+    good.optionGreeks.delta = float("nan")
+    good.optionGreeks.gamma = 0.0
+
+    decoded = decode_feed_message(response.SerializeToString())
+    assert len(decoded["quotes"]) == 1
+    assert decoded["quotes"][0]["instrument_key"] == "NSE_EQ|INE040A01034"
+    assert decoded["quotes"][0]["option_greeks"] == {
+        "theta": 0.0, "gamma": 0.0, "vega": 0.0, "rho": 0.0
+    }
+
