@@ -72,9 +72,9 @@ def _decode_ohlc(market_ohlc: Any) -> list[dict[str, object]]:
     return candles
 
 
-def _decode_depth(market_level: Any) -> list[dict[str, object]]:
+def _decode_depth_quotes(quotes: Any) -> list[dict[str, object]]:
     levels: list[dict[str, object]] = []
-    for quote in market_level.bidAskQuote:
+    for quote in quotes:
         bid_price, ask_price = _positive(quote.bidP), _positive(quote.askP)
         bid_quantity, ask_quantity = _nonnegative_int(quote.bidQ), _nonnegative_int(quote.askQ)
         if bid_price is None and ask_price is None and not (bid_quantity or ask_quantity):
@@ -86,6 +86,10 @@ def _decode_depth(market_level: Any) -> list[dict[str, object]]:
             "ask_quantity": ask_quantity,
         })
     return levels
+
+
+def _decode_depth(market_level: Any) -> list[dict[str, object]]:
+    return _decode_depth_quotes(market_level.bidAskQuote)
 
 
 def _decode_greeks(greeks: Any, present: bool) -> dict[str, float] | None:
@@ -183,9 +187,7 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
             quote["ohlc"] = _decode_ohlc(full_index.marketOHLC)
         elif first_level is not None:
             quote.update({
-                "market_depth": _decode_depth(
-                    _single_level_container(first_level.firstDepth)
-                ),
+                "market_depth": _decode_depth_quotes([first_level.firstDepth]),
                 "volume_traded_today": _nonnegative_int(first_level.vtt),
                 "open_interest": _positive(first_level.oi),
                 "implied_volatility": _positive(first_level.iv),
@@ -217,12 +219,6 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
         }
     return result
 
-
-def _single_level_container(first_depth: Any) -> Any:
-    """Adapt the first-depth protobuf message to the common depth decoder."""
-    class OneLevel:
-        bidAskQuote = [first_depth]
-    return OneLevel()
 
 
 async def stream_upstox_market_data(client_websocket, instrument_keys: list[str], mode: str = "full") -> None:
