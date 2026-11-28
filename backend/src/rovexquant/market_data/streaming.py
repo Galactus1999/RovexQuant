@@ -199,7 +199,8 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
         "type": "market_info" if response.type == upstox_market_data_pb2.market_info else (
             "initial_feed" if response.type == upstox_market_data_pb2.initial_feed else "live_feed"
         ),
-        "current_timestamp": response.currentTs,\n        "current_timestamp_iso": _timestamp_ms(response.currentTs),
+"        "current_timestamp": response.currentTs,
+        "current_timestamp_iso": _timestamp_ms(response.currentTs),
         "quotes": quotes,
     }
     if response.type == upstox_market_data_pb2.market_info:
