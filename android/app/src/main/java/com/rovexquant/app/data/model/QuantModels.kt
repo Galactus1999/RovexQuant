@@ -49,6 +49,7 @@ data class MarketTick(
     val quality: String,
     val lastTradeQuantity: Long? = null,
     val feedMode: String? = null,
+    val fullFeedReceivedAt: String? = null,
     val averageTradedPrice: Double? = null,
     val volumeTradedToday: Long? = null,
     val openInterest: Double? = null,
