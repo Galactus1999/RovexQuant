@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 import json
+import math
 import os
 import re
 import uuid
@@ -96,10 +97,12 @@ def _decode_greeks(greeks: Any, present: bool) -> dict[str, float] | None:
     if not present:
         return None
     # A zero Greek is a valid model output, not an absent value.
-    return {
+    values = {
         name: float(getattr(greeks, name))
         for name in ("delta", "theta", "gamma", "vega", "rho")
+        if math.isfinite(float(getattr(greeks, name)))
     }
+    return values or None
 
 
 def decode_feed_message(payload: bytes) -> dict[str, object]:
@@ -133,7 +136,10 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
             first_level = feed.firstLevelWithGreeks
             ltpc = first_level.ltpc
 
-        if ltpc is None or ltpc.ltp <= 0:
+        if ltpc is None:
+            continue
+        last_price = _positive(ltpc.ltp)
+        if last_price is None:
             continue
 
         exchange_time = _timestamp_ms(ltpc.ltt)
@@ -147,7 +153,6 @@ def decode_feed_message(payload: bytes) -> dict[str, object]:
                 quality = "STALE"
 
         previous = _positive(ltpc.cp)
-        last_price = float(ltpc.ltp)
         change = last_price - previous if previous is not None else None
         quote: dict[str, object] = {
             "instrument_key": instrument_key,
