@@ -596,6 +596,23 @@ class QuantDashboardRegressionTest {
         }
         composeRule.onNodeWithText("Connect securely").assertIsDisplayed()
     }
+
+    @Test fun fullFeedModeUsesExplicitEquityWatchlist() {
+        waitForDashboard()
+        composeRule.onNodeWithTag("market.feed.mode.ltpc").assertIsSelected()
+        composeRule.onNodeWithTag("market.feed.mode.full").performScrollTo().performClick()
+        composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
+
+        composeRule.onNodeWithTag("market.pulse.list")
+            .performScrollToNode(hasTestTag("market.feed.depth.RELIANCE"))
+        composeRule.onNodeWithTag("market.feed.depth.RELIANCE").performClick()
+
+        composeRule.onNodeWithTag("market.feed.mode.full").performScrollTo()
+        composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
+        composeRule.onNodeWithText(
+            "Full Feed is active only for NIFTY 50, NIFTY BANK and equities marked with the Depth button. Selected equities: 1/1,998."
+        ).assertIsDisplayed()
+    }
 }
 
 /** Authentication is tested independently from dashboard/workspace rendering. */
