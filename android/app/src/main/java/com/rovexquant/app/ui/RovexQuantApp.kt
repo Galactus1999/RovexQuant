@@ -176,7 +176,11 @@ fun RovexQuantApp(viewModelFactory: ViewModelProvider.Factory? = null) {
                         eodSnapshotStatus = state.eodSnapshotStatus,
                         onRefreshEodSnapshot = workspace::refreshEodSnapshot,
                         onOpenInstrument = { symbol, name -> selectedInstrument = symbol to name },
-                        repository = workspace.repository
+                        repository = workspace.repository,
+                        subscriptionMode = state.marketSubscriptionMode,
+                        fullFeedInstrumentKeys = state.fullFeedInstrumentKeys,
+                        onSetSubscriptionMode = workspace::setMarketSubscriptionMode,
+                        onToggleFullFeedInstrument = workspace::toggleFullFeedInstrument
                     )
                     TerminalSection.SCANNER -> StrategyScannerScreen(onOpenAi = { selected = TerminalSection.AI })
                     TerminalSection.SIGNALS -> SignalsScreen()

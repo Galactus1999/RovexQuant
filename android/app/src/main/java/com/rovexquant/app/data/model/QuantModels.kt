@@ -14,6 +14,31 @@ data class NseMcpTool(
 data class NseMcpCatalog(val server: String, val tools: List<NseMcpTool>, val failure: String? = null)
 data class NseMcpResult(val provider: String, val dataMode: String, val expectedDelay: String?, val sourceTimestamp: String?, val resultJson: String)
 
+data class MarketDepthLevel(
+    val bidPrice: Double?,
+    val bidQuantity: Long?,
+    val askPrice: Double?,
+    val askQuantity: Long?
+)
+
+data class MarketOhlc(
+    val interval: String,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double,
+    val volume: Long?,
+    val timestamp: String?
+)
+
+data class OptionGreeks(
+    val delta: Double?,
+    val theta: Double?,
+    val gamma: Double?,
+    val vega: Double?,
+    val rho: Double?
+)
+
 data class MarketTick(
     val instrumentKey: String,
     val lastPrice: Double,
@@ -21,7 +46,28 @@ data class MarketTick(
     val changePercent: Double?,
     val exchangeTimestamp: String?,
     val receivedAt: String,
-    val quality: String
+    val quality: String,
+    val lastTradeQuantity: Long? = null,
+    val feedMode: String? = null,
+    val fullFeedReceivedAt: String? = null,
+    val averageTradedPrice: Double? = null,
+    val volumeTradedToday: Long? = null,
+    val openInterest: Double? = null,
+    val impliedVolatility: Double? = null,
+    val totalBuyQuantity: Long? = null,
+    val totalSellQuantity: Long? = null,
+    val indicativeEquilibriumPrice: Double? = null,
+    val referencePrice: Double? = null,
+    val indicativeEquilibriumQuantity: Long? = null,
+    val totalImbalanceQuantity: Long? = null,
+    val marketImbalanceQuantity: Long? = null,
+    val casEligible: Boolean? = null,
+    val marketDepth: List<MarketDepthLevel> = emptyList(),
+    val marketDepthPresent: Boolean = false,
+    val ohlc: List<MarketOhlc> = emptyList(),
+    val ohlcPresent: Boolean = false,
+    val aggregatedOhlc: List<MarketOhlc> = emptyList(),
+    val optionGreeks: OptionGreeks? = null
 )
 
 

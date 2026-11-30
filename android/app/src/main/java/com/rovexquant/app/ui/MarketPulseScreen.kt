@@ -81,7 +81,11 @@ fun MarketPulseScreen(
     eodSnapshotStatus: String = "EOD snapshot not loaded",
     onRefreshEodSnapshot: () -> Unit = {},
     onOpenInstrument: (symbol: String, displayName: String) -> Unit = { _, _ -> },
-    repository: QuantDataRepository? = null
+    repository: QuantDataRepository? = null,
+    subscriptionMode: String = "ltpc",
+    fullFeedInstrumentKeys: Set<String> = emptySet(),
+    onSetSubscriptionMode: (String) -> Unit = {},
+    onToggleFullFeedInstrument: (String) -> Unit = {}
 ) {
     val activeSession = session
     var equitySearch by remember { mutableStateOf("") }
@@ -191,6 +195,34 @@ fun MarketPulseScreen(
         LazyColumn(modifier = Modifier.fillMaxSize().testTag("market.pulse.list"), contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 92.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
             Text("Market Pulse", color = MaterialTheme.colorScheme.onBackground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        }
+        item {
+            TerminalCard {
+                Text("LIVE FEED CONFIGURATION", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(
+                        selected = subscriptionMode == "ltpc",
+                        onClick = { onSetSubscriptionMode("ltpc") },
+                        label = { Text("LTPC · all NSE") },
+                        modifier = Modifier.weight(1f).testTag("market.feed.mode.ltpc")
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = subscriptionMode == "full",
+                        onClick = { onSetSubscriptionMode("full") },
+                        label = { Text("Full Feed · watchlist") },
+                        modifier = Modifier.weight(1f).testTag("market.feed.mode.full")
+                    )
+                }
+                Text(
+                    if (subscriptionMode == "full")
+                        "Full Feed is active only for NIFTY 50, NIFTY BANK and equities marked with the Depth button. Selected equities: ${fullFeedInstrumentKeys.size}/1,998."
+                    else
+                        "LTPC streams the broad NSE universe. Use the Depth button on selected equities to add them to the Full Feed watchlist.",
+                    color = Muted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
         }
         if (activeSession != null && repository != null) {
             item(key = "strategy.playground") {
@@ -368,28 +400,121 @@ fun MarketPulseScreen(
         items(visibleEquities.take(if (showAllEquities || equitySearch.isNotBlank()) 100 else 12), key = { it.instrumentKey }) { instrument ->
             val quote = ticks[instrument.instrumentKey]
             TerminalCard {
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpenInstrument(instrument.tradingSymbol, instrument.name) },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(instrument.tradingSymbol, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(instrument.name, color = Muted, fontSize = 9.sp, maxLines = 1)
-                        Text(quote?.quality ?: "AWAITING TICK", color = Muted, fontSize = 8.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenInstrument(instrument.tradingSymbol, instrument.name) },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(instrument.tradingSymbol, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(instrument.name, color = Muted, fontSize = 9.sp, maxLines = 1)
+                            Text(quote?.quality ?: "AWAITING TICK", color = Muted, fontSize = 8.sp)
+                        }
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                            Text(
+                                quote?.lastPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                quote?.changePercent?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "Awaiting data",
+                                color = quote?.changePercent?.let { if (it >= 0) Mint else Coral } ?: Muted,
+                                fontSize = 9.sp
+                            )
+                        }
                     }
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                    if (subscriptionMode == "full" && instrument.instrumentKey in fullFeedInstrumentKeys) {
+                        val fullFresh = quote?.fullFeedReceivedAt?.let { timestamp ->
+                            runCatching { Instant.parse(timestamp).toEpochMilli() >= freshnessClock - 30_000 }.getOrDefault(false)
+                        } == true
+                        val best = quote?.marketDepth?.firstOrNull()
+                        val spread = if (best?.bidPrice != null && best.askPrice != null) best.askPrice - best.bidPrice else null
                         Text(
-                            quote?.lastPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—",
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontSize = 13.sp,
+                            if (fullFresh) "FULL FEED · LIVE DEPTH" else "FULL FEED · LAST OBSERVATION STALE",
+                            color = if (fullFresh) Mint else Gold,
+                            fontSize = 8.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        if (best != null) {
+                            Text(
+                                "Best bid ${best.bidPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${best.bidQuantity ?: "—"}   ·   Ask ${best.askPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${best.askQuantity ?: "—"}" +
+                                    (spread?.let { "   ·   Spread ${String.format(Locale.US, "%.2f", it)}" } ?: ""),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 9.sp
+                            )
+                            quote?.marketDepth?.take(5)?.forEachIndexed { levelIndex, level ->
+                                Text(
+                                    "L${levelIndex + 1}  Bid ${level.bidPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${level.bidQuantity ?: "—"}   |   Ask ${level.askPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"} × ${level.askQuantity ?: "—"}",
+                                    color = Muted,
+                                    fontSize = 8.sp
+                                )
+                            }
+                        } else {
+                            Text("Order-book depth unavailable in the latest observation.", color = Muted, fontSize = 9.sp)
+                        }
                         Text(
-                            quote?.changePercent?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "Awaiting data",
-                            color = quote?.changePercent?.let { if (it >= 0) Mint else Coral } ?: Muted,
+                            "LTQ ${quote?.lastTradeQuantity ?: "—"}  ·  ATP ${quote?.averageTradedPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ·  Volume ${quote?.volumeTradedToday ?: "—"}  ·  OI ${quote?.openInterest?.toLong() ?: "—"}",
+                            color = Muted,
                             fontSize = 9.sp
                         )
+                        Text(
+                            "Buy ${quote?.totalBuyQuantity ?: "—"}  ·  Sell ${quote?.totalSellQuantity ?: "—"}  ·  IV ${quote?.impliedVolatility?.let { String.format(Locale.US, "%.2f%%", it * 100.0) } ?: "—"}",
+                            color = Muted,
+                            fontSize = 9.sp
+                        )
+                        quote?.ohlc?.firstOrNull { it.interval == "I1" }?.let { candle ->
+                            Text(
+                                "1m OHLC  O ${String.format(Locale.US, "%.2f", candle.open)}  H ${String.format(Locale.US, "%.2f", candle.high)}  L ${String.format(Locale.US, "%.2f", candle.low)}  C ${String.format(Locale.US, "%.2f", candle.close)}  V ${candle.volume ?: "—"}",
+                                color = Muted,
+                                fontSize = 9.sp
+                            )
+                        }
+                        quote?.aggregatedOhlc?.forEach { candle ->
+                            Text(
+                                "${candle.interval.removePrefix("A")}m aggregate  O ${String.format(Locale.US, "%.2f", candle.open)}  H ${String.format(Locale.US, "%.2f", candle.high)}  L ${String.format(Locale.US, "%.2f", candle.low)}  C ${String.format(Locale.US, "%.2f", candle.close)}  V ${candle.volume ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                        }
+                        val totalBuy = quote?.totalBuyQuantity
+                        val totalSell = quote?.totalSellQuantity
+                        if (totalBuy != null && totalSell != null && totalBuy + totalSell > 0L) {
+                            val imbalance = (totalBuy - totalSell).toDouble() / (totalBuy + totalSell).toDouble() * 100.0
+                            Text(
+                                "Order-flow imbalance ${String.format(Locale.US, "%+.1f%%", imbalance)} (buy vs sell quantity)",
+                                color = if (imbalance >= 0) Mint else Coral,
+                                fontSize = 8.sp
+                            )
+                        }
+                        if (quote?.casEligible != null || quote?.indicativeEquilibriumPrice != null ||
+                            quote?.totalImbalanceQuantity != null
+                        ) {
+                            Text(
+                                "CAS ${if (quote?.casEligible == true) "eligible" else "not eligible / unavailable"}  ·  IEP ${quote?.indicativeEquilibriumPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ·  Ref ${quote?.referencePrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                            Text(
+                                "IEQ ${quote?.indicativeEquilibriumQuantity ?: "—"}  ·  Imbalance ${quote?.totalImbalanceQuantity ?: "—"}  ·  Market imbalance ${quote?.marketImbalanceQuantity ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                        }
+                        quote?.optionGreeks?.let { greeks ->
+                            Text(
+                                "Greeks  Δ ${greeks.delta ?: "—"}  Γ ${greeks.gamma ?: "—"}  Θ ${greeks.theta ?: "—"}  Vega ${greeks.vega ?: "—"}",
+                                color = Muted,
+                                fontSize = 8.sp
+                            )
+                        }
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { onToggleFullFeedInstrument(instrument.instrumentKey) },
+                        modifier = Modifier.align(Alignment.End).testTag("market.feed.depth.${instrument.tradingSymbol}")
+                    ) {
+                        Text(if (instrument.instrumentKey in fullFeedInstrumentKeys) "Remove Depth" else "Add Depth")
                     }
                 }
             }

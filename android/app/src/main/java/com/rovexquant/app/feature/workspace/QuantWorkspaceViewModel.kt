@@ -10,6 +10,7 @@ import com.rovexquant.app.data.model.MarketEquityInstrument
 import com.rovexquant.app.data.model.MarketTick
 import com.rovexquant.app.data.model.MarketIngestionStatus
 import com.rovexquant.app.data.model.QuantSession
+import com.rovexquant.app.data.remote.mergeLatestMarketTicks
 import com.rovexquant.app.data.repository.MarketStream
 import com.rovexquant.app.data.repository.QuantDataRepository
 import com.rovexquant.app.data.repository.QuantRepository
@@ -36,7 +37,9 @@ data class QuantWorkspaceUiState(
     val eodSnapshot: EodMarketSnapshot? = null,
     val eodSnapshotStatus: String = "EOD snapshot not loaded",
     val marketIngestionStatus: MarketIngestionStatus? = null,
-    val marketIngestionStatusLabel: String = "Persistent database status not checked"
+    val marketIngestionStatusLabel: String = "Persistent database status not checked",
+    val marketSubscriptionMode: String = "ltpc",
+    val fullFeedInstrumentKeys: Set<String> = emptySet()
 )
 
 /** Owns session, stream lifecycle and workspace state across Compose recompositions. */
@@ -145,6 +148,34 @@ class QuantWorkspaceViewModel(
                     it.copy(restoringSession = false, savedConnection = savedConnection)
                 }
             }
+        }
+    }
+
+    fun setMarketSubscriptionMode(mode: String) {
+        if (mode !in setOf("ltpc", "full")) return
+        if (_uiState.value.marketSubscriptionMode == mode) return
+        _uiState.update { it.copy(marketSubscriptionMode = mode) }
+        _uiState.value.session?.let(::startMarketStream)
+    }
+
+    fun toggleFullFeedInstrument(instrumentKey: String) {
+        if (!instrumentKey.startsWith("NSE_EQ|")) return
+        val current = _uiState.value
+        if (instrumentKey !in current.fullFeedInstrumentKeys &&
+            current.fullFeedInstrumentKeys.size >= 1998
+        ) {
+            _uiState.update {
+                it.copy(streamStatus = "Full Feed watchlist limit reached · 1,998 equities plus two benchmark indices")
+            }
+            return
+        }
+        _uiState.update { state ->
+            val updated = state.fullFeedInstrumentKeys.toMutableSet()
+            if (!updated.add(instrumentKey)) updated.remove(instrumentKey)
+            state.copy(fullFeedInstrumentKeys = updated)
+        }
+        if (_uiState.value.marketSubscriptionMode == "full") {
+            _uiState.value.session?.let(::startMarketStream)
         }
     }
 
@@ -286,9 +317,12 @@ class QuantWorkspaceViewModel(
             onStatus = { status -> _uiState.update { it.copy(streamStatus = status) } },
             onTicks = { ticks ->
                 _uiState.update { current ->
-                    current.copy(ticks = current.ticks + ticks.associateBy { it.instrumentKey })
+                    val merged = current.ticks.toMutableMap()
+                    mergeLatestMarketTicks(merged, ticks)
+                    current.copy(ticks = merged)
                 }
-            }
+            },
+            subscriptionMode = _uiState.value.marketSubscriptionMode
         )
         marketStream = controller
         _uiState.update { it.copy(streamStatus = "Loading official NSE index and equity masters") }
@@ -364,10 +398,24 @@ class QuantWorkspaceViewModel(
                     )
                 }
 
-                val subscriptions = (resolvedIndices.values + equities.map { it.instrumentKey }).distinct()
-                if (subscriptions.size > 5000) {
+                val subscriptionMode = _uiState.value.marketSubscriptionMode
+                val subscriptions = if (subscriptionMode == "full") {
+                    val selectedEquities = _uiState.value.fullFeedInstrumentKeys
+                    val benchmarkKeys = listOfNotNull(resolvedIndices["NIFTY 50"], resolvedIndices["NIFTY BANK"])
+                    (benchmarkKeys + selectedEquities).distinct()
+                } else {
+                    (resolvedIndices.values + equities.map { it.instrumentKey }).distinct()
+                }
+                val maximumKeys = if (subscriptionMode == "full") 2000 else 5000
+                if (subscriptions.size > maximumKeys) {
                     throw IllegalStateException(
-                        "NSE instrument universe (${subscriptions.size}) exceeds Upstox's 5,000 LTPC subscription limit."
+                        "NSE $subscriptionMode selection (${subscriptions.size}) exceeds Upstox's $maximumKeys instrument limit."
+                    )
+                }
+                if (subscriptions.isEmpty()) {
+                    throw IllegalStateException(
+                        if (subscriptionMode == "full") "Select at least one equity for the Full Feed watchlist."
+                        else "No verified NSE instruments are available for LTPC streaming."
                     )
                 }
                 _uiState.update {
@@ -375,6 +423,8 @@ class QuantWorkspaceViewModel(
                         indexKeys = resolvedIndices,
                         equities = equities,
                         streamStatus = when {
+                            subscriptionMode == "full" ->
+                                "Full Feed · ${subscriptions.size} selected instruments · depth and extended fields"
                             resolvedIndices.isEmpty() ->
                                 "Equities-only feed · index master unavailable: ${indexMasterFailure ?: "no benchmark matches"}"
                             equities.isEmpty() ->

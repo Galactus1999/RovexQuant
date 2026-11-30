@@ -601,6 +601,21 @@ class QuantDashboardRegressionTest {
         }
         composeRule.onNodeWithText("Connect securely").assertIsDisplayed()
     }
+
+    @Test fun marketPulseCanSwitchFromBroadLtpcToFullFeedMode() {
+        waitForDashboard()
+        composeRule.onNodeWithTag("market.feed.mode.ltpc").assertIsSelected()
+        composeRule.onNodeWithTag("market.feed.mode.full").performClick()
+        composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
+    }
+
+    @Test fun equityDepthButtonAddsSymbolToFullFeedWatchlist() {
+        waitForDashboard()
+        composeRule.onNodeWithTag("market.pulse.list")
+            .performScrollToNode(hasTestTag("market.feed.depth.RELIANCE"))
+        composeRule.onNodeWithTag("market.feed.depth.RELIANCE").performClick()
+        composeRule.onNodeWithText("Remove Depth").assertIsDisplayed()
+    }
 }
 
 /** Authentication is tested independently from dashboard/workspace rendering. */
