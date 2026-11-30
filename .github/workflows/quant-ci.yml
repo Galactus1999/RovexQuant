@@ -478,7 +478,7 @@ jobs:
   quant-android-lock-persist:
     name: Quant Android Dependency Lock Persistence
     needs: quant-android-build
-    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/quant-phase1-engineering-foundations')) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/background-csv-eod-refresh' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/quant-phase1-engineering-foundations')) || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/background-csv-eod-refresh' || github.event.pull_request.head.ref == 'fix/compose-test-thread-affinity-v2') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -566,7 +566,7 @@ jobs:
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "[skip ci] build(android): persist dependency lock and verification metadata"
+            git commit -m "build(android): persist dependency lock and verification metadata"
             TARGET_BRANCH="${GITHUB_REF_NAME}"
             if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
               TARGET_BRANCH="${{ github.event.pull_request.head.ref }}"
