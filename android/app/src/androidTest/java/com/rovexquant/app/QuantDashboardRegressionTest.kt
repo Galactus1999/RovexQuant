@@ -151,11 +151,22 @@ class QuantDashboardRegressionTest {
         }
         composeRule.onNodeWithTag("copilot.input").assertIsDisplayed()
         composeRule.onNodeWithTag("copilot.send").assertIsDisplayed()
+        // The metric peek must seed a non-empty prompt; a visible but disabled
+        // send button would otherwise make performClick a silent no-op.
+        composeRule.onNodeWithTag("copilot.input")
+            .assertTextContains("Explain this metric in the context of", substring = true)
+            .assertTextContains("RELIANCE", substring = true)
+        composeRule.onNodeWithTag("copilot.send").assertIsEnabled()
+
         val chatRequestsBeforeCopilotSend = activity.fakeRepository.aiChatRequestCount
         composeRule.onNodeWithTag("copilot.send").performClick()
+        // Separate dispatch from rendering so a timeout identifies whether the
+        // click failed to submit or the response failed to reach Compose state.
         composeRule.waitUntil(10_000) {
-            activity.fakeRepository.aiChatRequestCount > chatRequestsBeforeCopilotSend &&
-                composeRule.onAllNodesWithTag("copilot.message.content.1").fetchSemanticsNodes().isNotEmpty()
+            activity.fakeRepository.aiChatRequestCount > chatRequestsBeforeCopilotSend
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("copilot.message.content.1").fetchSemanticsNodes().isNotEmpty()
         }
         // Assert the actual Text semantics node, not its unmerged Column parent.
         composeRule.onNodeWithTag("copilot.message.content.1")
