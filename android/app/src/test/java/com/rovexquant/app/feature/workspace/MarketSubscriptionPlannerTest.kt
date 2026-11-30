@@ -57,7 +57,8 @@ class MarketSubscriptionPlannerTest {
             fullFeedInstrumentKeys = emptySet()
         )
         assertTrue(subscriptions.containsAll(indices.values))
-        assertEquals(4, subscriptions.size)
+        // Three resolved indices plus two broad-universe equities.
+        assertEquals(5, subscriptions.size)
     }
 
     @Test
