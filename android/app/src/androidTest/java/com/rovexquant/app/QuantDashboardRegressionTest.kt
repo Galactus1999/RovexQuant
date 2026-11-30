@@ -16,7 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,13 +42,11 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class QuantDashboardRegressionTest {
-    // Compose 1.7.6's v1 Android test environment creates its internal TestScope
-    // from this rule's effect dispatcher, then drains that scope with runTest during
-    // teardown. A supplied StandardTestDispatcher queues repeatOnLifecycle cleanup
-    // until that drain; it is then resumed on the instrumentation thread, where
-    // LifecycleRegistry.removeObserver is forbidden. Keep the v1 default
-    // UnconfinedTestDispatcher so cleanup resumes inline on the main-thread
-    // lifecycle transition.
+    // Compose test v2 uses StandardTestDispatcher rather than v1's
+    // UnconfinedTestDispatcher. This keeps composition work queued and ordered
+    // through the test scheduler instead of running inline on whichever thread
+    // happens to advance the test clock, preventing cross-thread layout/draw
+    // observation in SnapshotStateObserver.
     @get:Rule val composeRule = createAndroidComposeRule<QuantTestActivity>()
 
     private fun waitForDashboard() {
