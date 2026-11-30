@@ -38,7 +38,8 @@ data class SectorHeatmapTile(
     val changePercent: Double?,
     val lastPrice: Double?,
     val receivedAt: String?,
-    val isFresh: Boolean
+    val isFresh: Boolean,
+    val isAvailable: Boolean
 )
 
 @Composable
@@ -74,8 +75,10 @@ fun SectorHeatmapDialog(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        val lastObservedCount = sectors.count { it.isAvailable && !it.isFresh }
+                        val unavailableCount = sectors.count { !it.isAvailable }
                         Text(
-                            "$liveCount / ${sectors.size} sectors with fresh quotes",
+                            "$liveCount LIVE · $lastObservedCount LAST OBSERVED · $unavailableCount UNAVAILABLE",
                             color = Muted,
                             fontSize = 10.sp
                         )
@@ -97,12 +100,18 @@ fun SectorHeatmapDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(sectors, key = { it.benchmark }) { sector ->
-                        val fresh = sector.isFresh && sector.changePercent?.isFinite() == true
-                        val positive = fresh && sector.changePercent!! >= 0.0
+                        val available = sector.isAvailable &&
+                            sector.lastPrice?.isFinite() == true && sector.lastPrice > 0.0
+                        val hasChange = sector.changePercent?.isFinite() == true
+                        val fresh = sector.isFresh && available
+                        val positive = hasChange && sector.changePercent!! >= 0.0
                         val tileColor = when {
-                            !fresh -> Color(0xFF657386)
-                            positive -> Color(0xFF16834F)
-                            else -> Color(0xFFC33445)
+                            !available -> Color(0xFF657386)
+                            !hasChange -> Color(0xFF52647A)
+                            fresh && positive -> Color(0xFF16834F)
+                            fresh -> Color(0xFFC33445)
+                            positive -> Color(0xFF356B54)
+                            else -> Color(0xFF7B4650)
                         }
                         Card(
                             onClick = { onSelectSector(sector) },
@@ -127,20 +136,30 @@ fun SectorHeatmapDialog(
                                 Text(sector.benchmark, color = Color.White.copy(alpha = 0.82f), fontSize = 8.sp, maxLines = 1)
                                 Spacer(Modifier.height(5.dp))
                                 Text(
-                                    if (fresh) String.format(Locale.US, "%+.2f%%", sector.changePercent)
+                                    if (available && hasChange) String.format(Locale.US, "%+.2f%%", sector.changePercent)
                                     else "—",
                                     color = Color.White,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    if (fresh) sector.lastPrice?.let { String.format(Locale.US, "%.2f", it) } ?: ""
-                                    else "STALE",
+                                    if (available) sector.lastPrice?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+                                    else "UNAVAILABLE",
                                     color = Color.White.copy(alpha = 0.86f),
                                     fontSize = 9.sp
                                 )
-                                if (fresh) Text(
-                                    "Updated " + (sector.receivedAt?.take(19)?.replace("T", " ") ?: "time unavailable"),
+                                Text(
+                                    when {
+                                        fresh -> "LIVE"
+                                        available -> "LAST OBSERVED"
+                                        else -> "UNAVAILABLE"
+                                    },
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (available) Text(
+                                    "Observed " + (sector.receivedAt?.take(19)?.replace("T", " ") ?: "time unavailable"),
                                     color = Color.White.copy(alpha = 0.78f), fontSize = 7.sp, maxLines = 1
                                 )
                             }
@@ -159,7 +178,9 @@ fun SectorHeatmapDialog(
                     Spacer(Modifier.width(12.dp))
                     HeatmapLegend(Color(0xFFC33445), "Negative")
                     Spacer(Modifier.width(12.dp))
-                    HeatmapLegend(Color(0xFF657386), "Stale / unavailable")
+                    HeatmapLegend(Color(0xFF356B54), "Last observed")
+                    Spacer(Modifier.width(12.dp))
+                    HeatmapLegend(Color(0xFF657386), "Unavailable")
                 }
             }
         }
