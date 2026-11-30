@@ -42,6 +42,25 @@ data class QuantWorkspaceUiState(
     val fullFeedInstrumentKeys: Set<String> = emptySet()
 )
 
+internal const val UPSTOX_FULL_FEED_MAX_KEYS = 2_000
+
+internal fun maxFullFeedEquityCount(indexBenchmarkCount: Int): Int =
+    (UPSTOX_FULL_FEED_MAX_KEYS - indexBenchmarkCount.coerceAtLeast(0)).coerceAtLeast(0)
+
+internal fun buildMarketSubscriptions(
+    mode: String,
+    resolvedIndices: Map<String, String>,
+    equities: List<MarketEquityInstrument>,
+    fullFeedInstrumentKeys: Set<String>
+): List<String> {
+    val indexKeys = resolvedIndices.values.distinct()
+    val selectedKeys = if (mode == "full") {
+        fullFeedInstrumentKeys.filter { it.startsWith("NSE_EQ|") }
+    } else {
+        equities.map { it.instrumentKey }
+    }
+    return (indexKeys + selectedKeys).distinct()
+}
 /** Owns session, stream lifecycle and workspace state across Compose recompositions. */
 class QuantWorkspaceViewModel(
     application: Application,
@@ -161,11 +180,12 @@ class QuantWorkspaceViewModel(
     fun toggleFullFeedInstrument(instrumentKey: String) {
         if (!instrumentKey.startsWith("NSE_EQ|")) return
         val current = _uiState.value
+        val maximumEquities = maxFullFeedEquityCount(current.indexKeys.values.distinct().size)
         if (instrumentKey !in current.fullFeedInstrumentKeys &&
-            current.fullFeedInstrumentKeys.size >= 1998
+            current.fullFeedInstrumentKeys.size >= maximumEquities
         ) {
             _uiState.update {
-                it.copy(streamStatus = "Full Feed watchlist limit reached · 1,998 equities plus two benchmark indices")
+                it.copy(streamStatus = "Full Feed watchlist limit reached · $maximumEquities equities plus ${current.indexKeys.values.distinct().size} NSE index benchmarks (2,000 total)")
             }
             return
         }
@@ -399,14 +419,17 @@ class QuantWorkspaceViewModel(
                 }
 
                 val subscriptionMode = _uiState.value.marketSubscriptionMode
-                val subscriptions = if (subscriptionMode == "full") {
-                    val selectedEquities = _uiState.value.fullFeedInstrumentKeys
-                    val benchmarkKeys = listOfNotNull(resolvedIndices["NIFTY 50"], resolvedIndices["NIFTY BANK"])
-                    (benchmarkKeys + selectedEquities).distinct()
-                } else {
-                    (resolvedIndices.values + equities.map { it.instrumentKey }).distinct()
-                }
-                val maximumKeys = if (subscriptionMode == "full") 2000 else 5000
+                val selectedEquities = _uiState.value.fullFeedInstrumentKeys
+                // Keep every mapped sector/index benchmark subscribed in both modes.
+                // Full Feed adds depth for selected equities without silently dropping
+                // sector-index quotes from the heatmap.
+                val subscriptions = buildMarketSubscriptions(
+                    mode = subscriptionMode,
+                    resolvedIndices = resolvedIndices,
+                    equities = equities,
+                    fullFeedInstrumentKeys = selectedEquities
+                )
+                val maximumKeys = if (subscriptionMode == "full") UPSTOX_FULL_FEED_MAX_KEYS else 5_000
                 if (subscriptions.size > maximumKeys) {
                     throw IllegalStateException(
                         "NSE $subscriptionMode selection (${subscriptions.size}) exceeds Upstox's $maximumKeys instrument limit."
@@ -414,7 +437,7 @@ class QuantWorkspaceViewModel(
                 }
                 if (subscriptions.isEmpty()) {
                     throw IllegalStateException(
-                        if (subscriptionMode == "full") "Select at least one equity for the Full Feed watchlist."
+                        if (subscriptionMode == "full") "No verified NSE index or selected equity instruments are available for Full Feed."
                         else "No verified NSE instruments are available for LTPC streaming."
                     )
                 }
@@ -424,7 +447,7 @@ class QuantWorkspaceViewModel(
                         equities = equities,
                         streamStatus = when {
                             subscriptionMode == "full" ->
-                                "Full Feed · ${subscriptions.size} selected instruments · depth and extended fields"
+                                "Full Feed · ${resolvedIndices.size} index benchmarks + ${selectedEquities.size} selected equities · depth and extended fields"
                             resolvedIndices.isEmpty() ->
                                 "Equities-only feed · index master unavailable: ${indexMasterFailure ?: "no benchmark matches"}"
                             equities.isEmpty() ->
