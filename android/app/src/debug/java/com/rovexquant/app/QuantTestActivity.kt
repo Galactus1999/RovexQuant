@@ -100,6 +100,10 @@ class FakeQuantRepository(
 
     @Volatile var marketStreamStartCount: Int = 0
         private set
+    @Volatile var lastMarketSubscriptionMode: String? = null
+        private set
+    @Volatile var lastMarketSubscriptions: List<String> = emptyList()
+        private set
     @Volatile var marketIngestionRequestCount: Int = 0
         private set
 
@@ -126,8 +130,26 @@ class FakeQuantRepository(
     override suspend fun validateSession(session: QuantSession): Boolean = true
 
     override suspend fun fetchIndexInstruments(session: QuantSession) = listOf(
-        MarketIndexInstrument("NSE_INDEX|Nifty 50", "Nifty 50", "NIFTY 50"),
-        MarketIndexInstrument("NSE_INDEX|Nifty Bank", "Nifty Bank", "NIFTY BANK")
+        MarketIndexInstrument("NSE_INDEX|NIFTY 50", "NIFTY 50", "NIFTY 50"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY BANK", "NIFTY BANK", "NIFTY BANK"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY FINANCIAL SERVICES", "NIFTY FINANCIAL SERVICES", "NIFTY FINANCIAL SERVICES"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY IT", "NIFTY IT", "NIFTY IT"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY AUTO", "NIFTY AUTO", "NIFTY AUTO"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY PHARMA", "NIFTY PHARMA", "NIFTY PHARMA"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY HEALTHCARE", "NIFTY HEALTHCARE", "NIFTY HEALTHCARE"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY FMCG", "NIFTY FMCG", "NIFTY FMCG"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY METAL", "NIFTY METAL", "NIFTY METAL"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY OIL & GAS", "NIFTY OIL & GAS", "NIFTY OIL & GAS"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY REALTY", "NIFTY REALTY", "NIFTY REALTY"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY POWER", "NIFTY POWER", "NIFTY POWER"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY MEDIA", "NIFTY MEDIA", "NIFTY MEDIA"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY PSU BANK", "NIFTY PSU BANK", "NIFTY PSU BANK"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY PRIVATE BANK", "NIFTY PRIVATE BANK", "NIFTY PRIVATE BANK"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY CONSUMER DURABLES", "NIFTY CONSUMER DURABLES", "NIFTY CONSUMER DURABLES"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY CAPITAL GOODS", "NIFTY CAPITAL GOODS", "NIFTY CAPITAL GOODS"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY CHEMICALS", "NIFTY CHEMICALS", "NIFTY CHEMICALS"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY CEMENT", "NIFTY CEMENT", "NIFTY CEMENT"),
+        MarketIndexInstrument("NSE_INDEX|NIFTY TELECOMMUNICATIONS", "NIFTY TELECOMMUNICATIONS", "NIFTY TELECOMMUNICATIONS")
     )
 
     override suspend fun fetchEquityInstruments(session: QuantSession) = listOf(
@@ -497,6 +519,8 @@ class FakeQuantRepository(
     ): MarketStream = object : MarketStream {
         override fun start(instrumentKeys: List<String>) {
             marketStreamStartCount += 1
+            lastMarketSubscriptionMode = subscriptionMode
+            lastMarketSubscriptions = instrumentKeys.toList()
             onStatus("Connected · deterministic UI test")
         }
 
