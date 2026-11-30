@@ -6,12 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarketSubscriptionPlannerTest {
-    private fun equity(symbol: String) = MarketEquityInstrument(
-        instrumentKey = "NSE_EQ|IN0000000001",
-        name = symbol,
-        tradingSymbol = symbol,
-        isin = "IN0000000001"
-    )
+    private fun equity(symbol: String): MarketEquityInstrument {
+        val isin = when (symbol) {
+            "RELIANCE" -> "INE002A01018"
+            "TCS" -> "INE040A01034"
+            else -> error("Add a fixture ISIN for $symbol")
+        }
+        return MarketEquityInstrument(
+            instrumentKey = "NSE_EQ|$isin",
+            name = symbol,
+            tradingSymbol = symbol,
+            isin = isin
+        )
+    }
 
     @Test
     fun fullFeedKeepsEveryResolvedIndexAndOnlySelectedEquities() {
