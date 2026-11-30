@@ -597,11 +597,31 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Connect securely").assertIsDisplayed()
     }
 
-    @Test fun marketPulseCanSwitchFromBroadLtpcToFullFeedMode() {
+    @Test fun marketPulseCanSwitchToFullFeedWithoutDroppingSectorIndices() {
         waitForDashboard()
         composeRule.onNodeWithTag("market.feed.mode.ltpc").assertIsSelected()
         composeRule.onNodeWithTag("market.feed.mode.full").performClick()
         composeRule.onNodeWithTag("market.feed.mode.full").assertIsSelected()
+        composeRule.waitUntil(10_000) {
+            composeRule.activity.fakeRepository.lastMarketSubscriptionMode == "full" &&
+                composeRule.activity.fakeRepository.lastMarketSubscriptions.size >= 20
+        }
+        val subscriptions = composeRule.activity.fakeRepository.lastMarketSubscriptions
+        val sectorBenchmarks = listOf(
+            "NSE_INDEX|NIFTY 50",
+            "NSE_INDEX|NIFTY BANK",
+            "NSE_INDEX|NIFTY IT",
+            "NSE_INDEX|NIFTY AUTO",
+            "NSE_INDEX|NIFTY PHARMA",
+            "NSE_INDEX|NIFTY FINANCIAL SERVICES",
+            "NSE_INDEX|NIFTY TELECOMMUNICATIONS"
+        )
+        assertTrue(subscriptions.containsAll(sectorBenchmarks))
+        assertTrue("Full Feed must remain within Upstox's 2,000-key cap", subscriptions.size <= 2_000)
+        composeRule.onNodeWithText(
+            "Full Feed includes 20 verified NSE index benchmarks",
+            substring = true
+        ).assertIsDisplayed()
     }
 
     @Test fun equityDepthButtonAddsSymbolToFullFeedWatchlist() {
