@@ -168,8 +168,11 @@ class QuantDashboardRegressionTest {
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag("copilot.message.content.1").fetchSemanticsNodes().isNotEmpty()
         }
-        // Assert the actual Text semantics node, not its unmerged Column parent.
+        // The sheet auto-scrolls to the newly appended assistant item. Assert
+        // viewport visibility as well as content so an off-screen lazy item
+        // cannot make this interaction appear successful.
         composeRule.onNodeWithTag("copilot.message.content.1")
+            .assertIsDisplayed()
             .assertTextEquals("Deterministic AI fixture response.")
     }
 
