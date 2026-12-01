@@ -436,7 +436,10 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?ANDROID_HOME/ANDROID_SDK_ROOT is required}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
+          # sdkmanager is the final command in this pipeline; ignore only yes(1)'s expected SIGPIPE.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           IMAGE_DIR="$SDK_ROOT/system-images/android-35/google_apis/x86_64"
           for attempt in 1 2 3; do
             echo "Android SDK package preflight attempt $attempt/3"
@@ -455,11 +458,15 @@ jobs:
               echo "::warning::sdkmanager package installation failed on attempt $attempt."
             fi
             # Discard only the incomplete API 35 system-image payload and SDK download staging files.
-            if [[ ! -s "$IMAGE_DIR/system.img" ]]; then
+            if [[ ! -s "$IMAGE_DIR/system.img" || ! -s "$IMAGE_DIR/package.xml" ]]; then
               rm -rf "$IMAGE_DIR"
             fi
             if [[ -d "$SDK_ROOT/.temp" ]]; then
-              find "$SDK_ROOT/.temp" -mindepth 1 -maxdepth 1 -type f -delete
+              find "$SDK_ROOT/.temp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            fi
+            # The SDK manager's download cache is disposable; remove potentially corrupt archives before retrying.
+            if [[ -d "$HOME/.android/cache" ]]; then
+              find "$HOME/.android/cache" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
             fi
             if [[ "$attempt" -lt 3 ]]; then sleep "$((attempt * 10))"; fi
           done
