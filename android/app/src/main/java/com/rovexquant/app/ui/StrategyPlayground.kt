@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -409,6 +410,14 @@ fun QuantCopilotSheet(
 ) {
     val scope = rememberCoroutineScope()
     val messages = remember { mutableStateListOf<AiChatMessage>() }
+    val messageListState = rememberLazyListState()
+    // LazyColumn only composes items in its viewport. Keep the newest reply visible
+    // after either the user message or assistant response is appended.
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            messageListState.animateScrollToItem(messages.lastIndex)
+        }
+    }
     var input by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -421,7 +430,8 @@ fun QuantCopilotSheet(
         Text("Quant Copilot", color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Server-routed AI · no provider keys or model configuration in the cockpit.", color = Muted, fontSize = 10.sp)
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            state = messageListState,
+            modifier = Modifier.weight(1f).testTag("copilot.messages"),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             itemsIndexed(messages) { index, message ->
