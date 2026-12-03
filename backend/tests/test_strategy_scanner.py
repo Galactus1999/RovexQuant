@@ -123,3 +123,17 @@ def test_daily_scanner_supports_regular_bse_series_and_marks_trend_as_state():
     assert result["eligible_with_valid_history"] == 1
     assert result["results"][0]["signal_kind"] == "TREND_STATE"
     assert result["results"][0]["provider"] is None
+
+
+def test_daily_scanner_prefers_point_in_time_member_series_over_older_bar_series():
+    bars = _bars()
+    for bar in bars:
+        bar["series"] = "BE"
+    result = scan_daily_universe(
+        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        bars,
+        strategy_ids=["trend.ema_alignment"],
+        as_of=date.fromisoformat(bars[-1]["date"]),
+    )
+    assert result["eligible_with_valid_history"] == 1
+    assert result["results"]

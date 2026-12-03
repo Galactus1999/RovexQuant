@@ -245,6 +245,8 @@ fun StrategyScannerScreen(
                     }
                     ScannerMetric("Signal type", match.signalKind.replace('_', ' '))
                     ScannerMetric("Price basis", match.priceBasis)
+                    ScannerMetric("Provider", match.provider ?: "Unknown")
+                    ScannerMetric("Data quality", match.qualityStatus ?: "Unknown")
                     ScannerMetric("Bars evaluated", match.barsUsed.toString())
                     Text("Research condition only · not a buy/sell instruction", color = Muted, fontSize = 9.sp)
                 }

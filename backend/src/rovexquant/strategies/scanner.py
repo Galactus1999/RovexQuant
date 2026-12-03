@@ -135,7 +135,7 @@ def scan_daily_universe(
         if not bars:
             counters["missing_history"] += 1
             continue
-        series = str(bars[-1].get("series") or member.get("series") or "")
+        series = str(member.get("series") or bars[-1].get("series") or "")
         eligible_series = {"EQ", "A", "B"}
         if include_trade_to_trade:
             eligible_series.update({"BE", "T"})
