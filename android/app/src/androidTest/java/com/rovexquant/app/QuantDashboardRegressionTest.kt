@@ -183,11 +183,9 @@ class QuantDashboardRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag("market.ingestion.status").assertCountEquals(0)
-        // Scroll to the tagged EOD card; do not couple this test to LazyColumn item ordering.
-        composeRule.onNodeWithTag("market.pulse.list")
-            .performScrollToNode(hasTestTag("market.eod.snapshot"))
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("FIXTURE").assertIsDisplayed()
+        // The EOD card is taller than the viewport when movers are expanded.
+        // Scroll the actual fixture row into view, not just the card heading.
+        composeRule.onNodeWithText("FIXTURE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("market.pulse.list").performScrollToNode(hasTestTag("market.sector.heading"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("market.sector.heading").assertIsDisplayed()
@@ -434,6 +432,8 @@ class QuantDashboardRegressionTest {
 
     @Test fun aiWorkspaceConnectsResearchToolsAndEodRecoveryActions() {
         waitForDashboard()
+        val activity = composeRule.activity
+        val initialRecoveryRequests = activity.fakeRepository.strategyBriefRequestCount
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open Quant AI research"))
         composeRule.onNodeWithText("Open Quant AI research").performClick()
@@ -483,9 +483,14 @@ class QuantDashboardRegressionTest {
             .assertTextEquals("NSE/BSE trading symbol", "RELIANCE")
         composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(hasTestTag("ai.recovery.run"))
         composeRule.onNodeWithTag("ai.recovery.run").performClick()
-        composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(
-            hasText("Deterministic EOD strategy fixture response.")
-        )
+        composeRule.waitUntil(10_000) {
+            activity.fakeRepository.strategyBriefRequestCount > initialRecoveryRequests
+        }
+        // Recovery is LazyColumn item 7 and its generated report is item 8.
+        // Scroll directly after the fake repository confirms completion; searching
+        // a newly inserted subtree raced Compose 1.7.6 lazy prefetch in instrumentation.
+        composeRule.onNodeWithTag("ai.workspace.list").performScrollToIndex(8)
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Deterministic EOD strategy fixture response.").assertIsDisplayed()
 
         // Research tools must load deterministic market evidence and attach it to
