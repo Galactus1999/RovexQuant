@@ -1,6 +1,13 @@
 from datetime import date
 
-from rovexquant.strategies.scanner import scan_daily_universe
+from rovexquant.strategies.scanner import _prepare_bars_for_as_of, scan_daily_universe
+
+
+def _member(*, series="EQ", adjustment_factor=1.0, bar_available=True):
+    return {
+        "isin": "INE002A01018", "symbol": "RELIANCE", "series": series,
+        "bar_available": bar_available, "adjustment_factor": adjustment_factor,
+    }
 
 
 def _bars(count=70, *, basis="CORPORATE_ACTION_ADJUSTED", signal_shape="rising"):
@@ -20,6 +27,9 @@ def _bars(count=70, *, basis="CORPORATE_ACTION_ADJUSTED", signal_shape="rising")
             "turnover": close * (100000 + index),
             "quality_status": "MATCHED",
             "price_basis": basis,
+            "adjustment_factor": 1.0 if basis == "CORPORATE_ACTION_ADJUSTED" else None,
+            "share_adjustment_factor": 1.0,
+            "raw_volume": 100000 + index,
         })
     return rows
 
@@ -27,7 +37,7 @@ def _bars(count=70, *, basis="CORPORATE_ACTION_ADJUSTED", signal_shape="rising")
 def test_daily_scanner_evaluates_registered_strategies_and_returns_source_basis():
     bars = _bars()
     result = scan_daily_universe(
-        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        [_member()],
         bars,
         strategy_ids=["trend.ema_alignment", "momentum.rsi_regime"],
         as_of=date.fromisoformat(bars[-1]["date"]),
@@ -36,11 +46,11 @@ def test_daily_scanner_evaluates_registered_strategies_and_returns_source_basis(
     assert result["eligible_with_valid_history"] == 1
     assert result["data_mode"] == "END_OF_DAY"
     assert result["results"]
-    assert all(item["price_basis"] == "CORPORATE_ACTION_ADJUSTED" for item in result["results"])
+    assert all(item["price_basis"] == "POINT_IN_TIME_ADJUSTED" for item in result["results"])
 
 
 def test_daily_scanner_does_not_silently_use_raw_prices_or_mixed_basis():
-    member = [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}]
+    member = [_member()]
     raw = _bars(basis="RAW_CLOSE")
     result = scan_daily_universe(
         member, raw, strategy_ids=["trend.ema_alignment"],
@@ -61,7 +71,7 @@ def test_daily_scanner_does_not_silently_use_raw_prices_or_mixed_basis():
 
 
 def test_daily_scanner_rejects_future_duplicate_and_intraday_strategies():
-    member = [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}]
+    member = [_member()]
     bars = _bars()
     with_future = bars + [{**bars[-1], "date": "2027-01-01"}]
     result = scan_daily_universe(
@@ -91,14 +101,14 @@ def test_daily_scanner_rejects_future_duplicate_and_intraday_strategies():
 
 
 def test_daily_scanner_excludes_stale_and_blocking_quality_data():
-    member = [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}]
+    member = [_member()]
     bars = _bars()
     result = scan_daily_universe(
         member, bars, strategy_ids=["trend.ema_alignment"],
         as_of=date(2027, 1, 1),
     )
     assert result["results"] == []
-    assert result["exclusions"]["stale_history"] == 1
+    assert result["exclusions"]["missing_as_of_bar"] == 1
 
     bars = _bars()
     bars[-1]["quality_status"] = "ADJUSTMENT_PENDING"
@@ -115,7 +125,7 @@ def test_daily_scanner_supports_regular_bse_series_and_marks_trend_as_state():
     for bar in bars:
         bar["series"] = "B"
     result = scan_daily_universe(
-        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "B"}],
+        [_member(series="B")],
         bars,
         strategy_ids=["trend.ema_alignment"],
         as_of=date.fromisoformat(bars[-1]["date"]),
@@ -127,10 +137,11 @@ def test_daily_scanner_supports_regular_bse_series_and_marks_trend_as_state():
 
 def test_daily_scanner_prefers_point_in_time_member_series_over_older_bar_series():
     bars = _bars()
-    for bar in bars:
+    for bar in bars[:-1]:
         bar["series"] = "BE"
+    bars[-1]["series"] = "EQ"
     result = scan_daily_universe(
-        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        [_member()],
         bars,
         strategy_ids=["trend.ema_alignment"],
         as_of=date.fromisoformat(bars[-1]["date"]),
@@ -142,10 +153,38 @@ def test_daily_scanner_prefers_point_in_time_member_series_over_older_bar_series
 def test_daily_scanner_keeps_eligible_count_out_of_exclusion_reasons():
     bars = _bars()
     result = scan_daily_universe(
-        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        [_member()],
         bars,
         strategy_ids=["trend.ema_alignment"],
         as_of=date.fromisoformat(bars[-1]["date"]),
     )
     assert result["eligible_with_valid_history"] == 1
     assert "eligible_with_valid_history" not in result["exclusions"]
+
+
+
+def test_as_of_rebase_removes_future_actions_and_restates_split_volume():
+    bars = _bars()
+    split_index = 50
+    for index, bar in enumerate(bars):
+        full_factor = 0.45 if index < split_index else 0.9
+        share_factor = 0.5 if index < split_index else 1.0
+        for field in ("open", "high", "low", "close"):
+            bar[field] *= full_factor
+        bar["adjustment_factor"] = full_factor
+        bar["share_adjustment_factor"] = share_factor
+
+    raw_first_close = 100.0
+    raw_latest_close = 100.0 + len(bars) - 1
+    raw_first_volume = 100000
+    member = _member(adjustment_factor=0.9)
+
+    error = _prepare_bars_for_as_of(bars, member, allow_unadjusted=False)
+
+    assert error is None
+    assert bars[0]["close"] == raw_first_close * 0.5
+    assert bars[-1]["close"] == raw_latest_close
+    assert bars[0]["volume"] == raw_first_volume * 2
+    assert bars[-1]["volume"] == 100000 + len(bars) - 1
+    assert bars[0]["price_basis"] == "POINT_IN_TIME_ADJUSTED"
+    assert bars[0]["adjustment_factor_as_of"] == 0.5

@@ -26,6 +26,9 @@ def _bars():
             "turnover": close * (100000 + index),
             "quality_status": "MATCHED",
             "price_basis": "CORPORATE_ACTION_ADJUSTED",
+            "adjustment_factor": 1.0,
+            "share_adjustment_factor": 1.0,
+            "raw_volume": 100000 + index,
         })
     return rows
 
@@ -54,7 +57,10 @@ def test_strategy_scan_endpoint_uses_pit_universe_and_bulk_adjusted_history(monk
         "returned_members": 1,
         "members_with_bars": 1,
         "coverage_fraction": 1.0,
-        "members": [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        "members": [{
+            "isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ",
+            "bar_available": True, "adjustment_factor": 1.0,
+        }],
     })
     monkeypatch.setattr(research_router, "bulk_point_in_time_history", lambda *args, **kwargs: _bars())
 
@@ -69,6 +75,8 @@ def test_strategy_scan_endpoint_uses_pit_universe_and_bulk_adjusted_history(monk
     assert payload["history_rows_received"] == 70
     assert payload["data_mode"] == "END_OF_DAY"
     assert payload["universe_method"] == "POINT_IN_TIME_ISIN_IDENTITY"
+    assert payload["price_basis_policy"] == "POINT_IN_TIME_ADJUSTED_ONLY"
+    assert payload["volume_basis_policy"] == "SPLIT_BONUS_ADJUSTED_TO_AS_OF_DATE"
     assert payload["results"]
     assert payload["results"][0]["symbol"] == "RELIANCE"
 

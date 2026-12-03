@@ -52,6 +52,65 @@ def _validate_bars(bars: list[dict[str, Any]]) -> str | None:
     return None
 
 
+
+def _prepare_bars_for_as_of(
+    bars: list[dict[str, Any]],
+    member: dict[str, Any],
+    *,
+    allow_unadjusted: bool,
+) -> str | None:
+    """Remove provider actions after as_of and restate share volume to as-of units."""
+    bases = {str(bar.get("price_basis") or "UNKNOWN") for bar in bars}
+    if len(bases) != 1:
+        return "MIXED_PRICE_BASIS"
+    basis = next(iter(bases))
+
+    if basis == "CORPORATE_ACTION_ADJUSTED":
+        try:
+            as_of_factor = float(member["adjustment_factor"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return "MISSING_AS_OF_ADJUSTMENT_FACTOR"
+        if not isfinite(as_of_factor) or as_of_factor <= 0:
+            return "MISSING_AS_OF_ADJUSTMENT_FACTOR"
+        for bar in bars:
+            try:
+                factor = float(bar["adjustment_factor"])
+                share_factor = float(bar["share_adjustment_factor"])
+                raw_volume = int(bar.get("raw_volume", bar["volume"]))
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return "MISSING_OR_INVALID_ADJUSTMENT_FACTOR"
+            if not isfinite(factor) or factor <= 0 or not isfinite(share_factor) or share_factor <= 0:
+                return "INVALID_ADJUSTMENT_FACTOR"
+            for field in ("open", "high", "low", "close", "previous_close"):
+                if bar.get(field) is not None:
+                    bar[field] = float(bar[field]) / as_of_factor
+            bar["adjustment_factor_as_of"] = factor / as_of_factor
+            bar["raw_volume"] = raw_volume
+            bar["volume"] = int(round(raw_volume / share_factor))
+            bar["volume_basis"] = "AS_OF_SHARE_COUNT"
+            bar["price_basis"] = "POINT_IN_TIME_ADJUSTED"
+        return None
+
+    if basis == "RAW_CLOSE":
+        if not allow_unadjusted:
+            return "UNADJUSTED_HISTORY_EXCLUDED"
+        for bar in bars:
+            try:
+                share_factor = float(bar.get("share_adjustment_factor", 1.0))
+                raw_volume = int(bar.get("raw_volume", bar["volume"]))
+            except (TypeError, ValueError, OverflowError):
+                return "INVALID_SHARE_ADJUSTMENT_FACTOR"
+            if not isfinite(share_factor) or share_factor <= 0:
+                return "INVALID_SHARE_ADJUSTMENT_FACTOR"
+            bar["adjustment_factor_as_of"] = None
+            bar["raw_volume"] = raw_volume
+            bar["volume"] = int(round(raw_volume / share_factor))
+            bar["volume_basis"] = "AS_OF_SHARE_COUNT"
+        return None
+
+    return "UNKNOWN_PRICE_BASIS"
+
+
 def _evaluate(strategy_id: str, bars: list[dict[str, Any]]) -> str:
     strategy = _REGISTRY.get(strategy_id)
     highs = [float(bar["high"]) for bar in bars]
@@ -146,20 +205,23 @@ def scan_daily_universe(
         if bars[-1]["date"] > as_of.isoformat():
             counters["future_history"] += 1
             continue
-        if (as_of - date.fromisoformat(bars[-1]["date"])).days > 7:
-            counters["stale_history"] += 1
+        if member.get("bar_available") is not True or bars[-1]["date"] != as_of.isoformat():
+            counters["missing_as_of_bar"] += 1
+            continue
+        if str(bars[-1].get("series") or "") != str(member.get("series") or ""):
+            counters["as_of_series_mismatch"] += 1
+            continue
+        preparation_error = _prepare_bars_for_as_of(
+            bars, member, allow_unadjusted=allow_unadjusted
+        )
+        if preparation_error:
+            counters[preparation_error.lower()] += 1
             continue
         validation_error = _validate_bars(bars)
         if validation_error:
             counters[validation_error] += 1
             continue
         basis = str(bars[-1].get("price_basis") or "UNKNOWN")
-        if basis == "RAW_CLOSE" and not allow_unadjusted:
-            counters["unadjusted_history_excluded"] += 1
-            continue
-        if basis not in {"RAW_CLOSE", "CORPORATE_ACTION_ADJUSTED"}:
-            counters["unknown_price_basis"] += 1
-            continue
         close = float(bars[-1]["close"])
         if close < minimum_price:
             counters["minimum_price_filter"] += 1
@@ -202,6 +264,8 @@ def scan_daily_universe(
                 "as_of": bars[-1]["date"],
                 "close": close,
                 "volume": int(bars[-1]["volume"]),
+                "raw_volume": int(bars[-1].get("raw_volume", bars[-1]["volume"])),
+                "volume_basis": str(bars[-1].get("volume_basis") or "RAW_AS_TRADED"),
                 "average_turnover_20": average_turnover,
                 "price_basis": basis,
                 "provider": bars[-1].get("provider"),
@@ -227,5 +291,9 @@ def scan_daily_universe(
         "data_mode": "END_OF_DAY",
         "universe_method": "POINT_IN_TIME_ISIN_IDENTITY",
         "execution_mode": "COMPLETED_BAR_ONLY",
-        "price_basis_policy": "ADJUSTED_ONLY" if not allow_unadjusted else "ADJUSTED_OR_RAW_FLAGGED",
+        "price_basis_policy": (
+            "POINT_IN_TIME_ADJUSTED_ONLY"
+            if not allow_unadjusted else "POINT_IN_TIME_ADJUSTED_OR_RAW_FLAGGED"
+        ),
+        "volume_basis_policy": "SPLIT_BONUS_ADJUSTED_TO_AS_OF_DATE",
     }

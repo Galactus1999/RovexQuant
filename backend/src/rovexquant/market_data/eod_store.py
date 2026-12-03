@@ -509,10 +509,12 @@ def bulk_point_in_time_history(
     to_date: date,
     limit_per_symbol: int = 60,
 ) -> list[dict[str, Any]]:
-    """Fetch adjusted, ISIN-stable daily history for a bounded point-in-time universe.
+    """Fetch ISIN-stable EOD history with as-of share-volume adjustment.
 
-    One parameterized query serves the entire requested universe. Series selection
-    prefers regular EQ/A shares and keeps alternate series only as a fallback.
+    The provider's cumulative price factor includes actions after each bar date.
+    Price history is rebased to the requested as-of date by the scanner. This
+    query separately restates share volume for splits/bonuses only; dividends
+    must never change share counts.
     """
     market = exchange.strip().upper()
     if market not in _SERIES:
@@ -544,6 +546,42 @@ def bulk_point_in_time_history(
                 WITH requested AS (
                     SELECT isin FROM unnest(%s::text[]) AS target(isin)
                 ),
+                share_actions AS (
+                    SELECT action_identity.isin, ca.ex_date,
+                           CASE
+                               WHEN ca.action_type='split'
+                                AND ca.face_value_from > 0 AND ca.face_value_to > 0
+                               THEN (ca.face_value_to / ca.face_value_from) *
+                                    CASE
+                                        WHEN ca.ratio_num IS NOT NULL AND ca.ratio_den > 0
+                                         AND ca.ratio_num::numeric + ca.ratio_den::numeric > 0
+                                        THEN ca.ratio_den::numeric /
+                                             (ca.ratio_num::numeric + ca.ratio_den::numeric)
+                                        ELSE 1.0
+                                    END
+                               WHEN ca.action_type='bonus'
+                                AND ca.ratio_num IS NOT NULL AND ca.ratio_num >= 0
+                                AND ca.ratio_den > 0
+                                AND ca.ratio_num::numeric + ca.ratio_den::numeric > 0
+                               THEN ca.ratio_den::numeric /
+                                    (ca.ratio_num::numeric + ca.ratio_den::numeric)
+                               ELSE 1.0
+                           END AS factor
+                    FROM market_corporate_actions ca
+                    JOIN LATERAL (
+                        SELECT history.isin
+                        FROM market_symbol_history history
+                        WHERE history.exchange=ca.exchange
+                          AND history.symbol=ca.symbol
+                          AND history.valid_from < ca.ex_date
+                          AND (history.valid_to IS NULL OR history.valid_to >= ca.ex_date - 1)
+                        ORDER BY history.valid_from DESC, history.source_retrieved_at DESC
+                        LIMIT 1
+                    ) AS action_identity ON TRUE
+                    JOIN requested ON requested.isin=action_identity.isin
+                    WHERE ca.exchange=%s AND ca.ex_date > %s AND ca.ex_date <= %s
+                      AND ca.action_type IN ('split', 'bonus')
+                ),
                 source_rows AS (
                     SELECT DISTINCT ON (bar.isin, bar.trading_date)
                            bar.isin, bar.symbol, bar.series, bar.trading_date,
@@ -557,7 +595,13 @@ def bulk_point_in_time_history(
                            bar.source_retrieved_at, bar.trades,
                            CASE WHEN adjusted.adjusted_close IS NULL
                                 THEN 'RAW_CLOSE' ELSE 'CORPORATE_ACTION_ADJUSTED' END AS price_basis,
-                           adjusted.adjustment_factor
+                           adjusted.adjustment_factor,
+                           COALESCE((
+                               SELECT EXP(SUM(LN(share_action.factor)))
+                               FROM share_actions share_action
+                               WHERE share_action.isin=bar.isin
+                                 AND share_action.ex_date > bar.trading_date
+                           ), 1.0) AS share_adjustment_factor
                     FROM market_eod_bars AS bar
                     JOIN requested ON requested.isin = bar.isin
                     JOIN market_symbol_history AS sh
@@ -592,29 +636,39 @@ def bulk_point_in_time_history(
                 )
                 SELECT isin, symbol, series, trading_date, open, high, low, close,
                        previous_close, volume, turnover, provider, quality_status,
-                       source_retrieved_at, trades, price_basis, adjustment_factor
+                       source_retrieved_at, trades, price_basis, adjustment_factor,
+                       share_adjustment_factor
                 FROM ranked
                 WHERE row_number <= %s
                 ORDER BY isin, trading_date
                 """,
-                (isins, market, from_date, to_date, limit_per_symbol),
+                (isins, market, from_date, to_date, market, from_date, to_date, limit_per_symbol),
             ).fetchall()
     except psycopg.Error as error:
         raise EodStoreError(
             "Point-in-time bulk market history is unavailable; verify market database migrations and connectivity"
         ) from error
 
-    return [{
-        "isin": row[0], "symbol": row[1], "series": row[2], "date": row[3].isoformat(),
-        "open": float(row[4]), "high": float(row[5]), "low": float(row[6]), "close": float(row[7]),
-        "previous_close": float(row[8]) if row[8] is not None else None,
-        "volume": int(row[9]), "turnover": float(row[10]) if row[10] is not None else None,
-        "provider": row[11], "quality_status": row[12], "retrieved_at": row[13].isoformat(),
-        "trades": int(row[14]) if row[14] is not None else None,
-        "price_basis": row[15],
-        "adjustment_factor": float(row[16]) if row[16] is not None else None,
-        "data_mode": "END_OF_DAY_POINT_IN_TIME",
-    } for row in rows]
+    result = []
+    for row in rows:
+        raw_volume = int(row[9])
+        share_factor = float(row[17]) if row[17] is not None else 1.0
+        if not share_factor > 0:
+            raise EodStoreError("Point-in-time share-volume adjustment factor is invalid")
+        result.append({
+            "isin": row[0], "symbol": row[1], "series": row[2], "date": row[3].isoformat(),
+            "open": float(row[4]), "high": float(row[5]), "low": float(row[6]), "close": float(row[7]),
+            "previous_close": float(row[8]) if row[8] is not None else None,
+            "volume": int(round(raw_volume / share_factor)), "raw_volume": raw_volume,
+            "share_adjustment_factor": share_factor, "turnover": float(row[10]) if row[10] is not None else None,
+            "provider": row[11], "quality_status": row[12], "retrieved_at": row[13].isoformat(),
+            "trades": int(row[14]) if row[14] is not None else None,
+            "price_basis": row[15],
+            "adjustment_factor": float(row[16]) if row[16] is not None else None,
+            "volume_basis": "AS_OF_SHARE_COUNT",
+            "data_mode": "END_OF_DAY_POINT_IN_TIME",
+        })
+    return result
 
 def corporate_action_history(
     exchange: str, symbol: str, *, from_date: date, to_date: date, limit: int = 100
@@ -787,7 +841,7 @@ def corporate_action_history_by_isin(
 
 
 def point_in_time_universe(exchange: str, *, as_of: date, limit: int = 5000) -> dict[str, Any]:
-    """Return instruments valid on the requested date plus observed EOD bar coverage."""
+    """Return instruments valid on the requested date plus raw/adjusted EOD coverage."""
     market = exchange.strip().upper()
     if market not in _SERIES or not 1 <= limit <= 5000:
         raise EodStoreError("Invalid exchange or point-in-time universe limit", 422)
@@ -803,12 +857,15 @@ def point_in_time_universe(exchange: str, *, as_of: date, limit: int = 5000) -> 
                     ORDER BY isin, valid_from DESC, source_retrieved_at DESC
                 )
                 SELECT active.isin, active.symbol, active.valid_from, active.valid_to,
-                       active.provider, bar.series, bar.close, bar.volume, bar.quality_status,
+                       active.provider, bar.series, bar.raw_close, bar.adjusted_close,
+                       bar.volume, bar.quality_status, bar.adjustment_factor, bar.price_basis,
                        COUNT(*) OVER() AS total_members
                 FROM active
                 LEFT JOIN LATERAL (
-                    SELECT b.series, COALESCE(a.adjusted_close, b.close) AS close,
-                           b.volume, b.quality_status
+                    SELECT b.series, b.close AS raw_close, a.adjusted_close,
+                           b.volume, b.quality_status, a.adjustment_factor,
+                           CASE WHEN a.adjusted_close IS NULL
+                                THEN 'RAW_CLOSE' ELSE 'CORPORATE_ACTION_ADJUSTED' END AS price_basis
                     FROM market_eod_bars b
                     LEFT JOIN market_eod_adjusted_bars a
                       ON a.exchange=b.exchange AND a.trading_date=b.trading_date
@@ -816,7 +873,13 @@ def point_in_time_universe(exchange: str, *, as_of: date, limit: int = 5000) -> 
                      AND a.provider='tejhq_hf_parquet'
                     WHERE b.exchange=active.exchange AND b.isin=active.isin
                       AND b.symbol=active.symbol AND b.trading_date=%s
-                    ORDER BY CASE WHEN b.series IN ('EQ', 'A') THEN 0 ELSE 1 END,
+                    ORDER BY CASE
+                                 WHEN b.exchange='NSE' AND b.series='EQ' THEN 0
+                                 WHEN b.exchange='BSE' AND b.series='A' THEN 0
+                                 WHEN b.exchange='NSE' AND b.series='BE' THEN 1
+                                 WHEN b.exchange='BSE' AND b.series='B' THEN 1
+                                 ELSE 2
+                             END,
                              a.source_retrieved_at DESC NULLS LAST, b.source_retrieved_at DESC
                     LIMIT 1
                 ) AS bar ON TRUE
@@ -826,13 +889,18 @@ def point_in_time_universe(exchange: str, *, as_of: date, limit: int = 5000) -> 
             ).fetchall()
     except psycopg.Error as error:
         raise EodStoreError("Point-in-time universe history is unavailable; import symbol-history Parquet") from error
-    total = int(rows[0][9]) if rows else 0
+    total = int(rows[0][12]) if rows else 0
     members = [{
         "isin": row[0], "symbol": row[1], "valid_from": row[2].isoformat(),
         "valid_to": row[3].isoformat() if row[3] else None, "symbol_history_provider": row[4],
-        "series": row[5], "close": float(row[6]) if row[6] is not None else None,
-        "volume": int(row[7]) if row[7] is not None else None,
-        "quality_status": row[8], "bar_available": row[6] is not None,
+        "series": row[5], "raw_close": float(row[6]) if row[6] is not None else None,
+        "close": float(row[7]) if row[7] is not None else (float(row[6]) if row[6] is not None else None),
+        "volume": int(row[8]) if row[8] is not None else None,
+        "quality_status": row[9],
+        "adjustment_factor": float(row[10]) if row[10] is not None else None,
+        "price_basis": row[11],
+        "bar_date": as_of.isoformat() if row[6] is not None else None,
+        "bar_available": row[6] is not None,
     } for row in rows]
     with_bars = sum(item["bar_available"] for item in members)
     return {
@@ -842,7 +910,6 @@ def point_in_time_universe(exchange: str, *, as_of: date, limit: int = 5000) -> 
         "point_in_time_coverage": bool(total and with_bars == total), "members": members,
         "source": "TEJHQ_SYMBOL_HISTORY_AND_PERSISTED_EOD",
     }
-
 
 def point_in_time_universe_performance(
     exchange: str, *, from_date: date, to_date: date, minimum_coverage: float = 0.80
