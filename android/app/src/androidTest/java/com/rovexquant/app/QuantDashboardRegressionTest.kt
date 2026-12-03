@@ -187,7 +187,7 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithTag("market.pulse.list")
             .performScrollToNode(hasTestTag("market.eod.snapshot"))
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("FIXTURE").assertIsDisplayed()
+        composeRule.onNodeWithText("FIXTURE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("market.pulse.list").performScrollToNode(hasTestTag("market.sector.heading"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("market.sector.heading").assertIsDisplayed()
