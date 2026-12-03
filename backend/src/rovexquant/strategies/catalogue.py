@@ -50,7 +50,7 @@ _FAMILY = {
 _ROWS = [
 # id | name | family | horizon | formula | required fields
 ("trend.sma_crossover","SMA crossover","trend","swing","SMA(fast) crosses SMA(slow)","close"),
-("trend.ema_alignment","EMA crossover","trend","swing","EMA(fast) crosses EMA(slow)","close"),
+("trend.ema_alignment","EMA alignment","trend","swing","EMA(fast) relative to EMA(slow)","close"),
 ("trend.golden_cross","Golden Cross","trend","positional","SMA50 crosses above SMA200","close"),
 ("trend.death_cross","Death Cross","trend","positional","SMA50 crosses below SMA200","close"),
 ("trend.triple_ema","Triple EMA alignment","trend","swing","EMA9 > EMA21 > EMA50 (reverse for bearish)","close"),
@@ -61,7 +61,7 @@ _ROWS = [
 ("trend.ichimoku","Ichimoku Cloud","trend","positional","Tenkan/Kijun and price vs cloud","high,low,close"),
 ("trend.parabolic_sar","Parabolic SAR","trend","swing","Price crosses accelerating SAR","high,low"),
 ("trend.aroon","Aroon trend","trend","swing","AroonUp vs AroonDown over lookback","high,low"),
-("momentum.rsi_regime","RSI 50 momentum","momentum","swing","RSI14 crosses/holds above 50","close"),
+("momentum.rsi_regime","RSI regime context","momentum","swing","RSI14 classifies oversold (<=30), overbought (>=70) or neutral context","close"),
 ("momentum.rsi_40_80","RSI 40-80 trend regime","momentum","swing","RSI remains in 40-80 bullish regime","close"),
 ("momentum.rsi_divergence","RSI divergence","momentum","swing","Price and RSI swing-pivot directions diverge","close"),
 ("momentum.stochastic_cross","Stochastic crossover","momentum","swing","%K crosses %D","high,low,close"),
@@ -179,17 +179,6 @@ _IMPLEMENTED = {
     "mean_reversion.bollinger_reentry", "intraday.opening_range",
     "intraday.session_vwap_cross",
 }
-_DESCRIPTIONS = {
-    "trend.sma_crossover": "Fast/slow SMA cross; currently implemented as a research prototype.",
-    "trend.ema_alignment": "Fast/slow EMA alignment; currently implemented as a research prototype.",
-    "momentum.rsi_regime": "RSI regime context; current implementation reports overbought/oversold, not a standalone entry.",
-    "breakout.donchian": "Close-confirmed breakout beyond the prior N-bar channel.",
-    "breakout.volume_confirmed": "Prior-channel breakout confirmed by relative volume.",
-    "mean_reversion.bollinger_reentry": "Close re-enters a previously breached Bollinger band.",
-    "intraday.opening_range": "Breakout after configured completed opening bars.",
-    "intraday.session_vwap_cross": "Close crosses session-anchored cumulative HLC3 VWAP.",
-}
-
 def all_strategy_definitions() -> tuple[StrategyDefinition, ...]:
     definitions = []
     for strategy_id, name, family, horizon, formula, fields in _ROWS:
