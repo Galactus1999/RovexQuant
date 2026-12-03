@@ -477,6 +477,122 @@ def bulk_symbol_history(
     } for row in rows]
 
 
+
+def bulk_point_in_time_history(
+    exchange: str,
+    targets: list[dict[str, Any]],
+    *,
+    from_date: date,
+    to_date: date,
+    limit_per_symbol: int = 320,
+) -> list[dict[str, Any]]:
+    """Fetch adjusted, ISIN-stable daily history for a bounded point-in-time universe.
+
+    One parameterized query serves the entire requested universe. Series selection
+    prefers regular EQ/A shares and keeps alternate series only as a fallback.
+    """
+    market = exchange.strip().upper()
+    if market not in _SERIES:
+        raise EodStoreError("Exchange must be NSE or BSE", 422)
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 5000:
+        raise EodStoreError("Point-in-time bulk history requires 1 to 5,000 instruments", 422)
+    if from_date > to_date or (to_date - from_date).days > 6200:
+        raise EodStoreError("Point-in-time bulk history date range is invalid", 422)
+    if not 1 <= limit_per_symbol <= 400:
+        raise EodStoreError("Per-instrument history limit must be between 1 and 400", 422)
+
+    isins: list[str] = []
+    seen: set[str] = set()
+    for target in targets:
+        if not isinstance(target, dict):
+            raise EodStoreError("Invalid point-in-time history target", 422)
+        isin = str(target.get("isin") or "").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{12}", isin):
+            raise EodStoreError("Point-in-time history target has an invalid ISIN", 422)
+        if isin in seen:
+            raise EodStoreError("Point-in-time history contains duplicate ISINs", 422)
+        seen.add(isin)
+        isins.append(isin)
+
+    try:
+        with connect() as connection:
+            rows = connection.execute(
+                """
+                WITH requested AS (
+                    SELECT isin FROM unnest(%s::text[]) AS target(isin)
+                ),
+                source_rows AS (
+                    SELECT DISTINCT ON (bar.isin, bar.trading_date)
+                           bar.isin, bar.symbol, bar.series, bar.trading_date,
+                           COALESCE(adjusted.adjustment_factor * bar.open, bar.open) AS open,
+                           COALESCE(adjusted.adjustment_factor * bar.high, bar.high) AS high,
+                           COALESCE(adjusted.adjustment_factor * bar.low, bar.low) AS low,
+                           COALESCE(adjusted.adjusted_close, bar.close) AS close,
+                           COALESCE(adjusted.adjustment_factor * bar.previous_close,
+                                    bar.previous_close) AS previous_close,
+                           bar.volume, bar.turnover, bar.provider, bar.quality_status,
+                           bar.source_retrieved_at, bar.trades,
+                           CASE WHEN adjusted.adjusted_close IS NULL
+                                THEN 'RAW_CLOSE' ELSE 'CORPORATE_ACTION_ADJUSTED' END AS price_basis,
+                           adjusted.adjustment_factor
+                    FROM market_eod_bars AS bar
+                    JOIN requested ON requested.isin = bar.isin
+                    JOIN market_symbol_history AS sh
+                      ON sh.exchange=bar.exchange AND sh.isin=bar.isin AND sh.symbol=bar.symbol
+                     AND sh.valid_from <= bar.trading_date
+                     AND (sh.valid_to IS NULL OR sh.valid_to >= bar.trading_date)
+                    LEFT JOIN market_eod_adjusted_bars AS adjusted
+                      ON adjusted.exchange=bar.exchange
+                     AND adjusted.trading_date=bar.trading_date
+                     AND adjusted.symbol=bar.symbol
+                     AND adjusted.series=bar.series
+                     AND adjusted.isin=bar.isin
+                     AND adjusted.provider='tejhq_hf_parquet'
+                    WHERE bar.exchange=%s AND bar.trading_date BETWEEN %s AND %s
+                    ORDER BY bar.isin, bar.trading_date,
+                             CASE
+                                 WHEN bar.exchange='NSE' AND bar.series='EQ' THEN 0
+                                 WHEN bar.exchange='BSE' AND bar.series='A' THEN 0
+                                 WHEN bar.exchange='NSE' AND bar.series='BE' THEN 1
+                                 WHEN bar.exchange='BSE' AND bar.series='B' THEN 1
+                                 ELSE 2
+                             END,
+                             adjusted.source_retrieved_at DESC NULLS LAST,
+                             bar.source_retrieved_at DESC, bar.provider
+                ),
+                ranked AS (
+                    SELECT source_rows.*,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY isin ORDER BY trading_date DESC
+                           ) AS row_number
+                    FROM source_rows
+                )
+                SELECT isin, symbol, series, trading_date, open, high, low, close,
+                       previous_close, volume, turnover, provider, quality_status,
+                       source_retrieved_at, trades, price_basis, adjustment_factor
+                FROM ranked
+                WHERE row_number <= %s
+                ORDER BY isin, trading_date
+                """,
+                (isins, market, from_date, to_date, limit_per_symbol),
+            ).fetchall()
+    except psycopg.Error as error:
+        raise EodStoreError(
+            "Point-in-time bulk market history is unavailable; verify market database migrations and connectivity"
+        ) from error
+
+    return [{
+        "isin": row[0], "symbol": row[1], "series": row[2], "date": row[3].isoformat(),
+        "open": float(row[4]), "high": float(row[5]), "low": float(row[6]), "close": float(row[7]),
+        "previous_close": float(row[8]) if row[8] is not None else None,
+        "volume": int(row[9]), "turnover": float(row[10]) if row[10] is not None else None,
+        "provider": row[11], "quality_status": row[12], "retrieved_at": row[13].isoformat(),
+        "trades": int(row[14]) if row[14] is not None else None,
+        "price_basis": row[15],
+        "adjustment_factor": float(row[16]) if row[16] is not None else None,
+        "data_mode": "END_OF_DAY_POINT_IN_TIME",
+    } for row in rows]
+
 def corporate_action_history(
     exchange: str, symbol: str, *, from_date: date, to_date: date, limit: int = 100
 ) -> list[dict[str, Any]]:
