@@ -4,10 +4,12 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from rovexquant.research.contracts import BacktestRequest, IndicatorRequest, StrategyScanRequest
-from rovexquant.research.service import calculate_indicators, run_backtest\nfrom rovexquant.strategies.scanner import DAILY_SCANNER_STRATEGIES, scan_daily_universe
+from rovexquant.research.service import calculate_indicators, run_backtest
+from rovexquant.strategies.scanner import DAILY_SCANNER_STRATEGIES, scan_daily_universe
 from rovexquant.research.event_study import calculate_event_window
 from rovexquant.market_data.eod_store import (
-    EodStoreError, bulk_point_in_time_history, corporate_action_history_by_isin,\n    latest_successful_eod_date, point_in_time_symbol_history,
+    EodStoreError, bulk_point_in_time_history, corporate_action_history_by_isin,
+    latest_successful_eod_date, point_in_time_symbol_history,
     point_in_time_universe, point_in_time_universe_performance,
 )
 from rovexquant.security.dependencies import require_app_session
