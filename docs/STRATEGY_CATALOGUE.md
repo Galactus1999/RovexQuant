@@ -116,3 +116,34 @@ rate limit. The Android screen requests at most 500 matches. A full universe sca
 requires a successfully ingested EOD snapshot and point-in-time symbol-history
 coverage; missing or stale securities are counted as exclusions rather than
 silently omitted.
+
+
+
+## As-of corporate-action and volume normalization
+
+TejHQ's published `adjustment_factor` is cumulative across corporate actions with
+an ex-date later than each bar. It therefore includes actions that may occur after
+a historical scanner `as_of` date. The scanner must not expose that provider
+back-adjustment as if it were frozen at the historical date.
+
+For adjusted histories, the scanner now requires an exact EOD bar on the requested
+`as_of` date and its adjustment factor. Every historical OHLC value is divided by
+the as-of bar's cumulative factor. This removes the constant contribution from
+actions after `as_of`, while retaining split, bonus and dividend adjustments whose
+ex-dates fall between each historical bar and `as_of`. The latest close therefore
+resolves to the actual close on the scan date, and the minimum-price filter uses
+that as-of price. Instruments without an as-of bar or valid as-of factor are
+excluded and counted, rather than silently evaluated using stale prices.
+
+Share volume is a separate basis from price. The bulk history query maps split and
+bonus actions to the ISIN active immediately before each ex-date, then restates
+historical volume to the share-count basis at `as_of`. Dividend actions are
+deliberately excluded from volume factors because dividends do not change shares
+outstanding. The response retains both normalized `volume` and `raw_volume`,
+with `volume_basis=AS_OF_SHARE_COUNT`. Turnover remains the provider's raw traded
+turnover; it is not multiplied by a price-adjustment factor.
+
+Raw-only history remains an explicit opt-in and is not described as adjusted.
+Mixed price bases are rejected. The scanner's adjusted series label is
+`POINT_IN_TIME_ADJUSTED`, distinguishing it from the provider's current
+back-adjusted archive.

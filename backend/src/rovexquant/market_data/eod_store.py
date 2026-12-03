@@ -582,6 +582,21 @@ def bulk_point_in_time_history(
                     WHERE ca.exchange=%s AND ca.ex_date > %s AND ca.ex_date <= %s
                       AND ca.action_type IN ('split', 'bonus')
                 ),
+                bar_days AS (
+                    SELECT DISTINCT bar.isin, bar.trading_date
+                    FROM market_eod_bars bar
+                    JOIN requested ON requested.isin=bar.isin
+                    WHERE bar.exchange=%s AND bar.trading_date BETWEEN %s AND %s
+                ),
+                share_factors AS (
+                    SELECT days.isin, days.trading_date,
+                           COALESCE(EXP(SUM(LN(share_action.factor))), 1.0) AS share_adjustment_factor
+                    FROM bar_days days
+                    LEFT JOIN share_actions share_action
+                      ON share_action.isin=days.isin
+                     AND share_action.ex_date > days.trading_date
+                    GROUP BY days.isin, days.trading_date
+                ),
                 source_rows AS (
                     SELECT DISTINCT ON (bar.isin, bar.trading_date)
                            bar.isin, bar.symbol, bar.series, bar.trading_date,
@@ -596,14 +611,13 @@ def bulk_point_in_time_history(
                            CASE WHEN adjusted.adjusted_close IS NULL
                                 THEN 'RAW_CLOSE' ELSE 'CORPORATE_ACTION_ADJUSTED' END AS price_basis,
                            adjusted.adjustment_factor,
-                           COALESCE((
-                               SELECT EXP(SUM(LN(share_action.factor)))
-                               FROM share_actions share_action
-                               WHERE share_action.isin=bar.isin
-                                 AND share_action.ex_date > bar.trading_date
-                           ), 1.0) AS share_adjustment_factor
+                           share_factors.share_adjustment_factor
                     FROM market_eod_bars AS bar
                     JOIN requested ON requested.isin = bar.isin
+                    JOIN bar_days days
+                      ON days.isin=bar.isin AND days.trading_date=bar.trading_date
+                    JOIN share_factors
+                      ON share_factors.isin=bar.isin AND share_factors.trading_date=bar.trading_date
                     JOIN market_symbol_history AS sh
                       ON sh.exchange=bar.exchange AND sh.isin=bar.isin AND sh.symbol=bar.symbol
                      AND sh.valid_from <= bar.trading_date
@@ -615,7 +629,7 @@ def bulk_point_in_time_history(
                      AND adjusted.series=bar.series
                      AND adjusted.isin=bar.isin
                      AND adjusted.provider='tejhq_hf_parquet'
-                    WHERE bar.exchange=%s AND bar.trading_date BETWEEN %s AND %s
+                    WHERE bar.exchange=%s
                     ORDER BY bar.isin, bar.trading_date,
                              CASE
                                  WHEN bar.exchange='NSE' AND bar.series='EQ' THEN 0
@@ -642,7 +656,10 @@ def bulk_point_in_time_history(
                 WHERE row_number <= %s
                 ORDER BY isin, trading_date
                 """,
-                (isins, market, from_date, to_date, market, from_date, to_date, limit_per_symbol),
+                (
+                    isins, market, from_date, to_date, market, from_date, to_date,
+                    market, limit_per_symbol,
+                ),
             ).fetchall()
     except psycopg.Error as error:
         raise EodStoreError(

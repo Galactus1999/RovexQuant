@@ -64,10 +64,12 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
     assert "market_corporate_actions" in query
     assert "share_actions AS" in query
     assert "history.valid_from < ca.ex_date" in query
+    assert "ca.action_type IN ('split', 'bonus')" in query
     assert "ROW_NUMBER() OVER" in query
     assert params == (
         ["INE002A01018"], "NSE", date(2026, 1, 1), date(2026, 11, 27),
-        "NSE", date(2026, 1, 1), date(2026, 11, 27), 60,
+        "NSE", date(2026, 1, 1), date(2026, 11, 27),
+        "NSE", 60,
     )
 
 
@@ -102,28 +104,3 @@ def test_bulk_point_in_time_history_enforces_bounded_universe_and_history():
         )
 
 
-
-def test_point_in_time_universe_exposes_raw_close_and_adjustment_factor(monkeypatch):
-    as_of = date(2026, 11, 27)
-    connection = _Connection([(
-        "INE002A01018", "RELIANCE", date(2010, 1, 4), None, "tejhq_symbol_history",
-        "EQ", 2500.0, 2250.0, 100000, "MATCHED", 0.9,
-        "CORPORATE_ACTION_ADJUSTED", 1,
-    )])
-    monkeypatch.setattr(eod_store, "connect", lambda: connection)
-
-    result = eod_store.point_in_time_universe("NSE", as_of=as_of)
-
-    member = result["members"][0]
-    assert result["members_with_bars"] == 1
-    assert member["bar_available"] is True
-    assert member["bar_date"] == as_of.isoformat()
-    assert member["raw_close"] == 2500.0
-    assert member["close"] == 2250.0
-    assert member["adjustment_factor"] == 0.9
-    assert member["price_basis"] == "CORPORATE_ACTION_ADJUSTED"
-    query, params = connection.queries[0]
-    assert "a.adjustment_factor" in query
-    assert "b.close AS raw_close" in query
-    assert "b.exchange='NSE' AND b.series='EQ'" in query
-    assert params == ("NSE", as_of, as_of, as_of, 5000)

@@ -79,6 +79,9 @@ def test_strategy_scan_endpoint_uses_pit_universe_and_bulk_adjusted_history(monk
     assert payload["volume_basis_policy"] == "SPLIT_BONUS_ADJUSTED_TO_AS_OF_DATE"
     assert payload["results"]
     assert payload["results"][0]["symbol"] == "RELIANCE"
+    assert payload["results"][0]["price_basis"] == "POINT_IN_TIME_ADJUSTED"
+    assert payload["results"][0]["volume_basis"] == "AS_OF_SHARE_COUNT"
+    assert payload["results"][0]["raw_volume"] == payload["results"][0]["volume"]
 
 
 def test_strategy_scan_rejects_intraday_strategy_before_database_access(monkeypatch):

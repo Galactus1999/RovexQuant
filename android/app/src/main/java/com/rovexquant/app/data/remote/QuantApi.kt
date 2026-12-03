@@ -664,6 +664,8 @@ object QuantApi {
                         asOf = item.optString("as_of"),
                         close = item.optDouble("close"),
                         volume = item.optLong("volume"),
+                        rawVolume = item.optLong("raw_volume", item.optLong("volume")),
+                        volumeBasis = item.optString("volume_basis"),
                         averageTurnover20 = turnover,
                         priceBasis = item.optString("price_basis"),
                         provider = item.optString("provider").takeIf { it.isNotBlank() && it != "null" },
@@ -692,7 +694,8 @@ object QuantApi {
                 source = root.optString("source"),
                 universeMethod = root.optString("universe_method"),
                 executionMode = root.optString("execution_mode"),
-                priceBasisPolicy = root.optString("price_basis_policy")
+                priceBasisPolicy = root.optString("price_basis_policy"),
+                volumeBasisPolicy = root.optString("volume_basis_policy")
             )
         }
     }

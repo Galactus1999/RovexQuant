@@ -215,7 +215,12 @@ def scan_daily_universe(
             bars, member, allow_unadjusted=allow_unadjusted
         )
         if preparation_error:
-            counters[preparation_error.lower()] += 1
+            counter_key = (
+                "unadjusted_history_excluded"
+                if preparation_error == "UNADJUSTED_HISTORY_EXCLUDED"
+                else preparation_error
+            )
+            counters[counter_key] += 1
             continue
         validation_error = _validate_bars(bars)
         if validation_error:

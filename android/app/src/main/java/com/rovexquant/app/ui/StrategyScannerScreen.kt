@@ -206,6 +206,7 @@ fun StrategyScannerScreen(
                     ScannerMetric("History rows", result.historyRowsReceived.toString())
                     Text("Source: ${result.source}", color = Muted, fontSize = 9.sp)
                     Text("Price basis: ${result.priceBasisPolicy}", color = Muted, fontSize = 9.sp)
+                    Text("Volume basis: ${result.volumeBasisPolicy}", color = Muted, fontSize = 9.sp)
                     if (result.resultsTruncated) {
                         Text("Results limited to ${result.matchesReturned}; ${result.matchesTotal} matches existed.", color = Gold, fontSize = 10.sp)
                     }
@@ -259,7 +260,9 @@ fun StrategyScannerScreen(
                         )
                     }
                     ScannerMetric("Close", String.format(Locale.US, "%.2f", match.close))
-                    ScannerMetric("Volume", String.format(Locale.US, "%,d", match.volume))
+                    ScannerMetric("Volume (as-of share units)", String.format(Locale.US, "%,d", match.volume))
+                    ScannerMetric("Raw traded volume", String.format(Locale.US, "%,d", match.rawVolume))
+                    ScannerMetric("Volume basis", match.volumeBasis.replace('_', ' '))
                     match.averageTurnover20?.let {
                         ScannerMetric("20-bar average turnover", String.format(Locale.US, "₹%,.0f", it))
                     }

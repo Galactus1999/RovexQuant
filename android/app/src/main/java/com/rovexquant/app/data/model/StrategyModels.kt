@@ -36,6 +36,8 @@ data class StrategyScanMatch(
     val asOf: String,
     val close: Double,
     val volume: Long,
+    val rawVolume: Long,
+    val volumeBasis: String,
     val averageTurnover20: Double?,
     val priceBasis: String,
     val provider: String?,
@@ -63,5 +65,6 @@ data class StrategyScanResponse(
     val source: String,
     val universeMethod: String,
     val executionMode: String,
-    val priceBasisPolicy: String
+    val priceBasisPolicy: String,
+    val volumeBasisPolicy: String
 )
