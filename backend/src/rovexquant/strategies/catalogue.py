@@ -108,7 +108,7 @@ _ROWS = [
 ("volatility.garman_klass","Garman-Klass volatility","volatility","positional","OHLC range-based variance estimator","open,high,low,close"),
 ("volatility.regime","Volatility regime switching","volatility","positional","Rolling volatility percentile/regime classification","close"),
 ("volume.relative","Relative volume","volume","swing","Current volume / prior-window average volume","volume"),
-("volume.confirmed_breakout","Volume-confirmed breakout","volume","swing","Donchian breakout plus relative volume threshold","high,low,close,volume"),
+("breakout.volume_confirmed","Volume-confirmed breakout","volume","swing","Donchian breakout plus relative volume threshold","high,low,close,volume"),
 ("volume.obv_trend","OBV trend","volume","swing","OBV slope or moving-average alignment","close,volume"),
 ("volume.obv_divergence","OBV divergence","volume","swing","Price and OBV pivot directions diverge","high,low,close,volume"),
 ("volume.chaikin_money_flow","Chaikin Money Flow","volume","swing","Sum(money-flow multiplier*volume)/sum(volume)","high,low,close,volume"),
@@ -175,7 +175,7 @@ _ROWS = [
 
 _IMPLEMENTED = {
     "trend.sma_crossover", "trend.ema_alignment", "momentum.rsi_regime",
-    "breakout.donchian", "volume.confirmed_breakout",
+    "breakout.donchian", "breakout.volume_confirmed",
     "mean_reversion.bollinger_reentry", "intraday.opening_range",
     "intraday.session_vwap_cross",
 }
@@ -184,7 +184,7 @@ _DESCRIPTIONS = {
     "trend.ema_alignment": "Fast/slow EMA alignment; currently implemented as a research prototype.",
     "momentum.rsi_regime": "RSI regime context; current implementation reports overbought/oversold, not a standalone entry.",
     "breakout.donchian": "Close-confirmed breakout beyond the prior N-bar channel.",
-    "volume.confirmed_breakout": "Prior-channel breakout confirmed by relative volume.",
+    "breakout.volume_confirmed": "Prior-channel breakout confirmed by relative volume.",
     "mean_reversion.bollinger_reentry": "Close re-enters a previously breached Bollinger band.",
     "intraday.opening_range": "Breakout after configured completed opening bars.",
     "intraday.session_vwap_cross": "Close crosses session-anchored cumulative HLC3 VWAP.",
