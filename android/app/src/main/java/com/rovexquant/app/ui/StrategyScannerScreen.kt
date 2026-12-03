@@ -260,7 +260,7 @@ fun StrategyScannerScreen(
                         )
                     }
                     ScannerMetric("Close", String.format(Locale.US, "%.2f", match.close))
-                    ScannerMetric("Volume (as-of share units)", String.format(Locale.US, "%,d", match.volume))
+                    ScannerMetric("Volume (as-of shares)", String.format(Locale.US, "%,d", match.volume))
                     ScannerMetric("Raw traded volume", String.format(Locale.US, "%,d", match.rawVolume))
                     ScannerMetric("Volume basis", match.volumeBasis.replace('_', ' '))
                     match.averageTurnover20?.let {
