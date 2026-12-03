@@ -524,8 +524,8 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceUsesAutomaticProviderDiscoveryAndProviderSwitches() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToIndex(8)
-        composeRule.onNodeWithTag("scanner.ai.recovery").performScrollTo().performClick()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasTestTag("scanner.ai.recovery"))
+        composeRule.onNodeWithTag("scanner.ai.recovery").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         waitForAutomaticProviderReadiness()
