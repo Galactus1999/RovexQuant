@@ -47,6 +47,18 @@ class QuantDashboardRegressionTest {
     // through the test scheduler instead of running inline on the caller thread.
     @get:Rule val composeRule = createAndroidComposeRule<QuantTestActivity>()
 
+    private fun logComposeThreadAudit(stage: String) {
+        val current = Thread.currentThread()
+        val main = Looper.getMainLooper().thread
+        val threads = Thread.getAllStackTraces().keys
+            .sortedBy { it.id }
+            .joinToString(separator = " | ") { "${it.id}:${it.name}:${it.state}" }
+        Log.i(
+            "QuantComposeThreadAudit",
+            "$stage current=${current.id}:${current.name} main=${main.id}:${main.name} threads=$threads"
+        )
+    }
+
     private fun waitForDashboard() {
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag("quant.header").fetchSemanticsNodes().isNotEmpty()
@@ -484,12 +496,17 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(hasTestTag("ai.recovery.run"))
         composeRule.onNodeWithTag("ai.recovery.run").performClick()
         composeRule.waitUntil(10_000) {
-            activity.fakeRepository.strategyBriefRequestCount > initialRecoveryRequests
+            activity.fakeRepository.strategyBriefRequestCount > initialRecoveryRequests &&
+                composeRule.onAllNodesWithText("Recover EOD data + analyse")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Retrieving and analysing…")
+                    .fetchSemanticsNodes().isEmpty()
         }
-        // Recovery is LazyColumn item 7 and its generated report is item 8.
-        // Scroll directly after the fake repository confirms completion; searching
-        // a newly inserted subtree raced Compose 1.7.6 lazy prefetch in instrumentation.
-        composeRule.onNodeWithTag("ai.workspace.list").performScrollToIndex(8)
+        // Recovery is item 7; its report, AI review and bars are items 8–10.
+        // The response is in item 9. Keep the original assertion and scroll by
+        // stable item index rather than traversing the newly inserted semantics tree.
+        logComposeThreadAudit("before-ai-recovery-result-scroll")
+        composeRule.onNodeWithTag("ai.workspace.list").performScrollToIndex(9)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Deterministic EOD strategy fixture response.").assertIsDisplayed()
 
