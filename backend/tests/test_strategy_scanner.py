@@ -137,3 +137,15 @@ def test_daily_scanner_prefers_point_in_time_member_series_over_older_bar_series
     )
     assert result["eligible_with_valid_history"] == 1
     assert result["results"]
+
+
+def test_daily_scanner_keeps_eligible_count_out_of_exclusion_reasons():
+    bars = _bars()
+    result = scan_daily_universe(
+        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+        bars,
+        strategy_ids=["trend.ema_alignment"],
+        as_of=date.fromisoformat(bars[-1]["date"]),
+    )
+    assert result["eligible_with_valid_history"] == 1
+    assert "eligible_with_valid_history" not in result["exclusions"]

@@ -124,6 +124,7 @@ def scan_daily_universe(
         strategy_id: Counter() for strategy_id in strategy_ids
     }
     matches: list[dict[str, Any]] = []
+    eligible_count = 0
 
     for member in members:
         isin = str(member.get("isin") or "")
@@ -176,7 +177,7 @@ def scan_daily_universe(
             counters["minimum_turnover_filter"] += 1
             continue
 
-        counters["eligible_with_valid_history"] += 1
+        eligible_count += 1
         for strategy_id in strategy_ids:
             try:
                 signal = _evaluate(strategy_id, bars)
@@ -214,7 +215,7 @@ def scan_daily_universe(
         "strategy_ids": strategy_ids,
         "universe_members": len(members),
         "members_with_history": len(grouped),
-        "eligible_with_valid_history": counters["eligible_with_valid_history"],
+        "eligible_with_valid_history": eligible_count,
         "matches_total": total_matches,
         "matches_returned": min(total_matches, max_results),
         "results_truncated": total_matches > max_results,
