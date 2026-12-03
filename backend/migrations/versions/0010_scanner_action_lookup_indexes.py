@@ -1,6 +1,6 @@
 """Index corporate-action and symbol-history lookups used by the daily scanner.
 
-Revision ID: 0010_scanner_action_lookup_indexes
+Revision ID: 0010_scan_action_indexes
 Revises: 0009_remove_dalalos_credential
 """
 from __future__ import annotations
