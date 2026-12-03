@@ -16,7 +16,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -42,7 +41,6 @@ import org.junit.runner.RunWith
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-@OptIn(ExperimentalTestApi::class)
 class QuantDashboardRegressionTest {
     // Compose test v2 uses StandardTestDispatcher rather than v1's
     // UnconfinedTestDispatcher. This keeps composition work queued and ordered
