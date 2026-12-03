@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0010_scanner_action_lookup_indexes"
+revision = "0010_scanner_action_indexes"
 down_revision = "0009_remove_dalalos_credential"
 branch_labels = None
 depends_on = None

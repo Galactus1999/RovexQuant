@@ -61,7 +61,7 @@ def migrated_postgres(monkeypatch):
             current_revision = revision_row[0] if revision_row else None
         if current_revision not in {
             "0009_remove_dalalos_credential",
-            "0010_scanner_action_lookup_indexes",
+            "0010_scanner_action_indexes",
         }:
             connection.execute(
                 "INSERT INTO provider_tokens(provider, encrypted_token, updated_at) "
