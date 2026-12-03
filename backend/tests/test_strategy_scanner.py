@@ -108,3 +108,18 @@ def test_daily_scanner_excludes_stale_and_blocking_quality_data():
     )
     assert result["results"] == []
     assert result["exclusions"]["BLOCKING_DATA_QUALITY_ADJUSTMENT_PENDING"] == 1
+
+
+def test_daily_scanner_supports_regular_bse_series_and_marks_trend_as_state():
+    bars = _bars()
+    for bar in bars:
+        bar["series"] = "B"
+    result = scan_daily_universe(
+        [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "B"}],
+        bars,
+        strategy_ids=["trend.ema_alignment"],
+        as_of=date.fromisoformat(bars[-1]["date"]),
+    )
+    assert result["eligible_with_valid_history"] == 1
+    assert result["results"][0]["signal_kind"] == "TREND_STATE"
+    assert result["results"][0]["provider"] is None

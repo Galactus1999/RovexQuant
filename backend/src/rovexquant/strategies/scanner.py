@@ -74,10 +74,14 @@ def _evaluate(strategy_id: str, bars: list[dict[str, Any]]) -> str:
 
 
 def _direction(signal: str) -> tuple[str, str]:
+    if signal == "BULLISH_TREND":
+        return "BULLISH", "TREND_STATE"
+    if signal == "BEARISH_TREND":
+        return "BEARISH", "TREND_STATE"
     if signal.startswith("BULLISH"):
-        return "BULLISH", "SIGNAL"
+        return "BULLISH", "TRIGGER"
     if signal.startswith("BEARISH"):
-        return "BEARISH", "SIGNAL"
+        return "BEARISH", "TRIGGER"
     if signal == "OVERSOLD_CONTEXT":
         return "BULLISH", "CONTEXT_ONLY"
     if signal == "OVERBOUGHT_CONTEXT":
@@ -132,7 +136,10 @@ def scan_daily_universe(
             counters["missing_history"] += 1
             continue
         series = str(bars[-1].get("series") or member.get("series") or "")
-        if series not in ({"EQ", "BE"} if include_trade_to_trade else {"EQ"}):
+        eligible_series = {"EQ", "A", "B"}
+        if include_trade_to_trade:
+            eligible_series.update({"BE", "T"})
+        if series not in eligible_series:
             counters["ineligible_series"] += 1
             continue
         if bars[-1]["date"] > as_of.isoformat():
@@ -196,6 +203,8 @@ def scan_daily_universe(
                 "volume": int(bars[-1]["volume"]),
                 "average_turnover_20": average_turnover,
                 "price_basis": basis,
+                "provider": bars[-1].get("provider"),
+                "quality_status": bars[-1].get("quality_status"),
                 "bars_used": len(bars),
             })
 
