@@ -182,7 +182,9 @@ _IMPLEMENTED = {
 def all_strategy_definitions() -> tuple[StrategyDefinition, ...]:
     definitions = []
     for strategy_id, name, family, horizon, formula, fields in _ROWS:
-        use_case, benefit = _FAMILY[family]
+        family_use, family_benefit = _FAMILY[family]
+        use_case = f"Apply when {formula.lower()} to identify {name.lower()} conditions. {family_use}"
+        benefit = f"Provides a reproducible {family} rule based on {formula.lower()}. {family_benefit}"
         definitions.append(StrategyDefinition(
             strategy_id=strategy_id,
             name=name,

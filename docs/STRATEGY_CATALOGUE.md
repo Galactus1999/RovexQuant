@@ -73,3 +73,46 @@ or production trading performance.
 - Upstox Historical Candle V3: https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/
 - NSE reports and deliverable data: https://www.nseindia.com/all-reports
 - TA-Lib indicator reference: https://ta-lib.github.io/function.html
+
+
+## Multi-stock daily scanner
+
+The authenticated Android scanner calls `POST /api/v1/research/strategy-scan`.
+The backend selects the latest successfully ingested EOD date unless `as_of` is
+explicitly supplied, reconstructs the active universe by ISIN, and retrieves up to
+60 recent daily bars per security in one bulk query. This covers the current daily
+evaluator lookbacks (SMA 20/50 crossover requires at least 51 observations).
+
+Request fields:
+- `exchange`: `NSE` or `BSE`
+- `strategy_ids`: one to six IDs from the daily-supported set below
+- `allow_unadjusted`: opt-in for raw-only history; default false
+- `include_context`: include RSI overbought/oversold context, which is not an entry
+- `include_trade_to_trade`: opt-in for BE/T series; default false
+- `minimum_price`, `minimum_average_turnover`, `max_results`
+
+Daily-supported strategy IDs:
+- `trend.sma_crossover`
+- `trend.ema_alignment`
+- `momentum.rsi_regime`
+- `breakout.donchian`
+- `breakout.volume_confirmed`
+- `mean_reversion.bollinger_reentry`
+
+The route intentionally rejects ORB/VWAP and every other non-daily strategy. They
+must use session-aligned intraday candles, not daily EOD bars. The current scanner
+returns deterministic signal/state matches, not ranked buy/sell recommendations.
+Trend alignment is labelled as a trend state; RSI extremes are labelled context-only.
+
+The response includes point-in-time universe size and coverage, history row count,
+eligible instruments, per-strategy signal counts, data exclusion reasons, result
+truncation state, provider, quality status and price basis. Results default to
+corporate-action-adjusted prices. Mixed adjusted/raw history is always rejected.
+The raw-price switch is an explicit research override and its output remains flagged.
+
+The backend currently bounds the universe at 5,000 ISINs, fetches 60 bars per ISIN,
+returns at most 2,000 matches and applies a two-requests-per-minute per-process
+rate limit. The Android screen requests at most 500 matches. A full universe scan
+requires a successfully ingested EOD snapshot and point-in-time symbol-history
+coverage; missing or stale securities are counted as exclusions rather than
+silently omitted.
