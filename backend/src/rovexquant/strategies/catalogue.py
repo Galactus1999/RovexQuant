@@ -50,7 +50,7 @@ _FAMILY = {
 _ROWS = [
 # id | name | family | horizon | formula | required fields
 ("trend.sma_crossover","SMA crossover","trend","swing","SMA(fast) crosses SMA(slow)","close"),
-("trend.ema_crossover","EMA crossover","trend","swing","EMA(fast) crosses EMA(slow)","close"),
+("trend.ema_alignment","EMA crossover","trend","swing","EMA(fast) crosses EMA(slow)","close"),
 ("trend.golden_cross","Golden Cross","trend","positional","SMA50 crosses above SMA200","close"),
 ("trend.death_cross","Death Cross","trend","positional","SMA50 crosses below SMA200","close"),
 ("trend.triple_ema","Triple EMA alignment","trend","swing","EMA9 > EMA21 > EMA50 (reverse for bearish)","close"),
@@ -61,7 +61,7 @@ _ROWS = [
 ("trend.ichimoku","Ichimoku Cloud","trend","positional","Tenkan/Kijun and price vs cloud","high,low,close"),
 ("trend.parabolic_sar","Parabolic SAR","trend","swing","Price crosses accelerating SAR","high,low"),
 ("trend.aroon","Aroon trend","trend","swing","AroonUp vs AroonDown over lookback","high,low"),
-("momentum.rsi_50","RSI 50 momentum","momentum","swing","RSI14 crosses/holds above 50","close"),
+("momentum.rsi_regime","RSI 50 momentum","momentum","swing","RSI14 crosses/holds above 50","close"),
 ("momentum.rsi_40_80","RSI 40-80 trend regime","momentum","swing","RSI remains in 40-80 bullish regime","close"),
 ("momentum.rsi_divergence","RSI divergence","momentum","swing","Price and RSI swing-pivot directions diverge","close"),
 ("momentum.stochastic_cross","Stochastic crossover","momentum","swing","%K crosses %D","high,low,close"),
@@ -75,7 +75,7 @@ _ROWS = [
 ("momentum.dual","Dual momentum","momentum","positional","Absolute return filter plus cross-sectional rank","close,benchmark_close"),
 ("breakout.donchian","Donchian breakout","breakout","swing","Close crosses prior N-bar high/low","high,low,close"),
 ("breakout.52_week_high","52-week high breakout","breakout","positional","Close exceeds prior 252-session high","high,close"),
-("breakout.opening_range","Opening Range Breakout","breakout","intraday","Completed opening range break","timestamp,high,low,close,session"),
+("intraday.opening_range","Opening Range Breakout","breakout","intraday","Completed opening range break","timestamp,high,low,close,session"),
 ("breakout.previous_day_high","Previous-day high breakout","breakout","intraday","Intraday close crosses prior session high","timestamp,high,close,session"),
 ("breakout.previous_day_low","Previous-day low breakdown","breakout","intraday","Intraday close crosses prior session low","timestamp,low,close,session"),
 ("breakout.nr4","NR4 breakout","breakout","swing","Break of narrowest true range in last four bars","high,low,close"),
@@ -174,19 +174,19 @@ _ROWS = [
 ]
 
 _IMPLEMENTED = {
-    "trend.sma_crossover", "trend.ema_crossover", "momentum.rsi_50",
+    "trend.sma_crossover", "trend.ema_alignment", "momentum.rsi_regime",
     "breakout.donchian", "volume.confirmed_breakout",
-    "mean_reversion.bollinger_reentry", "breakout.opening_range",
+    "mean_reversion.bollinger_reentry", "intraday.opening_range",
     "intraday.session_vwap_cross",
 }
 _DESCRIPTIONS = {
     "trend.sma_crossover": "Fast/slow SMA cross; currently implemented as a research prototype.",
-    "trend.ema_crossover": "Fast/slow EMA alignment; currently implemented as a research prototype.",
-    "momentum.rsi_50": "RSI regime context; current implementation reports overbought/oversold, not a standalone entry.",
+    "trend.ema_alignment": "Fast/slow EMA alignment; currently implemented as a research prototype.",
+    "momentum.rsi_regime": "RSI regime context; current implementation reports overbought/oversold, not a standalone entry.",
     "breakout.donchian": "Close-confirmed breakout beyond the prior N-bar channel.",
     "volume.confirmed_breakout": "Prior-channel breakout confirmed by relative volume.",
     "mean_reversion.bollinger_reentry": "Close re-enters a previously breached Bollinger band.",
-    "breakout.opening_range": "Breakout after configured completed opening bars.",
+    "intraday.opening_range": "Breakout after configured completed opening bars.",
     "intraday.session_vwap_cross": "Close crosses session-anchored cumulative HLC3 VWAP.",
 }
 
