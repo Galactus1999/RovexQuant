@@ -132,38 +132,40 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Ready to analyze Swing · Donchian breakout · RSI < 30 on RELIANCE")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("strategy.run").performClick()
-        composeRule.waitUntil(10_000) {
-            activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests ||
-                composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitForIdle()
+        val historyOrErrorObserved = runCatching {
+            composeRule.waitUntil(10_000) {
+                activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests ||
+                    composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
         val historyRequestsAfterRun = activity.fakeRepository.instrumentHistoryRequestCount
         val strategyErrors = composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes()
         Log.i(
             "StrategyPlaygroundAudit",
-            "historyRequests=$historyRequestsAfterRun initial=$initialHistoryRequests errors=${strategyErrors.map { it.config.toString() }}"
+            "historyOrErrorObserved=$historyOrErrorObserved historyRequests=$historyRequestsAfterRun initial=$initialHistoryRequests errors=${strategyErrors.map { it.config.toString() }}"
         )
         assertTrue(
-            "Strategy run did not request Upstox history; error nodes=${strategyErrors.map { it.config.toString() }}",
+            "Strategy run did not request Upstox history; count=$historyRequestsAfterRun initial=$initialHistoryRequests errors=${strategyErrors.map { it.config.toString() }}",
             historyRequestsAfterRun > initialHistoryRequests
         )
         assertTrue(
             "Strategy evidence request failed: ${strategyErrors.map { it.config.toString() }}",
             strategyErrors.isEmpty()
         )
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty() ||
-                composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.waitForIdle()
+        val metricOrErrorObserved = runCatching {
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
         val metricNodes = composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes()
         val finalErrors = composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes()
         Log.i(
             "StrategyPlaygroundAudit",
-            "rsiMetricCount=${metricNodes.size} finalErrors=${finalErrors.map { it.config.toString() }}"
+            "metricOrErrorObserved=$metricOrErrorObserved rsiMetricCount=${metricNodes.size} finalErrors=${finalErrors.map { it.config.toString() }}"
         )
         assertTrue(
-            "Strategy evidence did not render; errors=${finalErrors.map { it.config.toString() }}",
+            "Strategy evidence did not render; metricOrErrorObserved=$metricOrErrorObserved errors=${finalErrors.map { it.config.toString() }}",
             metricNodes.isNotEmpty()
         )
         assertTrue(finalErrors.isEmpty())
