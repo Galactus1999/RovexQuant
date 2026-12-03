@@ -1,5 +1,3 @@
-import pytest
-
 from rovexquant.strategies.catalogue import all_strategy_definitions, strategy_catalogue_payload
 from rovexquant.strategies.registry import default_registry
 
