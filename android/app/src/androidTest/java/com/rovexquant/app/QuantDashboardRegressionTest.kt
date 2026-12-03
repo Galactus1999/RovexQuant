@@ -16,7 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,14 +42,22 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class QuantDashboardRegressionTest {
-    // Compose 1.7.6's v1 Android test environment creates its internal TestScope
-    // from this rule's effect dispatcher, then drains that scope with runTest during
-    // teardown. A supplied StandardTestDispatcher queues repeatOnLifecycle cleanup
-    // until that drain; it is then resumed on the instrumentation thread, where
-    // LifecycleRegistry.removeObserver is forbidden. Keep the v1 default
-    // UnconfinedTestDispatcher so cleanup resumes inline on the main-thread
-    // lifecycle transition.
+    // Compose test v2 uses StandardTestDispatcher rather than v1's
+    // UnconfinedTestDispatcher. This keeps composition work queued and ordered
+    // through the test scheduler instead of running inline on the caller thread.
     @get:Rule val composeRule = createAndroidComposeRule<QuantTestActivity>()
+
+    private fun logComposeThreadAudit(stage: String) {
+        val current = Thread.currentThread()
+        val main = Looper.getMainLooper().thread
+        val threads = Thread.getAllStackTraces().keys
+            .sortedBy { it.id }
+            .joinToString(separator = " | ") { "${it.id}:${it.name}:${it.state}" }
+        Log.i(
+            "QuantComposeThreadAudit",
+            "$stage current=${current.id}:${current.name} main=${main.id}:${main.name} threads=$threads"
+        )
+    }
 
     private fun waitForDashboard() {
         composeRule.waitUntil(10_000) {
@@ -124,10 +132,43 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Ready to analyze Swing · Donchian breakout · RSI < 30 on RELIANCE")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("strategy.run").performClick()
-        composeRule.waitUntil(10_000) {
-            activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests &&
-                composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty()
-        }
+        val historyOrErrorObserved = runCatching {
+            composeRule.waitUntil(10_000) {
+                activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests ||
+                    composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        val historyRequestsAfterRun = activity.fakeRepository.instrumentHistoryRequestCount
+        val strategyErrors = composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes()
+        Log.i(
+            "StrategyPlaygroundAudit",
+            "historyOrErrorObserved=$historyOrErrorObserved historyRequests=$historyRequestsAfterRun initial=$initialHistoryRequests errors=${strategyErrors.map { it.config.toString() }}"
+        )
+        assertTrue(
+            "Strategy run did not request Upstox history; count=$historyRequestsAfterRun initial=$initialHistoryRequests errors=${strategyErrors.map { it.config.toString() }}",
+            historyRequestsAfterRun > initialHistoryRequests
+        )
+        assertTrue(
+            "Strategy evidence request failed: ${strategyErrors.map { it.config.toString() }}",
+            strategyErrors.isEmpty()
+        )
+        val metricOrErrorObserved = runCatching {
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty() ||
+                    composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        val metricNodes = composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes()
+        val finalErrors = composeRule.onAllNodesWithTag("strategy.error").fetchSemanticsNodes()
+        Log.i(
+            "StrategyPlaygroundAudit",
+            "metricOrErrorObserved=$metricOrErrorObserved rsiMetricCount=${metricNodes.size} finalErrors=${finalErrors.map { it.config.toString() }}"
+        )
+        assertTrue(
+            "Strategy evidence did not render; metricOrErrorObserved=$metricOrErrorObserved errors=${finalErrors.map { it.config.toString() }}",
+            metricNodes.isNotEmpty()
+        )
+        assertTrue(finalErrors.isEmpty())
         assertTrue(activity.fakeRepository.lastInstrumentProvider == "UPSTOX_V3_HISTORICAL")
         assertTrue(activity.fakeRepository.lastInstrumentSymbol == "RELIANCE")
         assertTrue(activity.fakeRepository.lastAiRequestPrompt?.contains("User-selected planned risk budget") == true)
@@ -187,11 +228,9 @@ class QuantDashboardRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag("market.ingestion.status").assertCountEquals(0)
-        // EOD snapshot is LazyColumn item 2 (title, strategy playground, EOD card).
-        // Index scrolling avoids descendant semantics traversal for this already-expanded card.
-        composeRule.onNodeWithTag("market.pulse.list").performScrollToIndex(2)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("FIXTURE").assertIsDisplayed()
+        // The EOD card is taller than the viewport when movers are expanded.
+        // Scroll the actual fixture row into view, not just the card heading.
+        composeRule.onNodeWithText("FIXTURE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("market.pulse.list").performScrollToNode(hasTestTag("market.sector.heading"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("market.sector.heading").assertIsDisplayed()
@@ -376,8 +415,8 @@ class QuantDashboardRegressionTest {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("No local dataset loaded"))
-        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("UNIVERSE SCAN"))
+        composeRule.onNodeWithText("UNIVERSE SCAN").assertIsDisplayed()
         composeRule.onNodeWithText("More").performClick()
         composeRule.onNodeWithText("Signals").performClick()
         composeRule.onNodeWithText("Signals.").assertIsDisplayed()
@@ -438,9 +477,11 @@ class QuantDashboardRegressionTest {
 
     @Test fun aiWorkspaceConnectsResearchToolsAndEodRecoveryActions() {
         waitForDashboard()
+        val activity = composeRule.activity
+        val initialRecoveryRequests = activity.fakeRepository.strategyBriefRequestCount
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open AI data recovery"))
-        composeRule.onNodeWithText("Open AI data recovery").performClick()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open Quant AI research"))
+        composeRule.onNodeWithText("Open Quant AI research").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         // The research history is below the initial viewport in a LazyColumn.
@@ -487,9 +528,19 @@ class QuantDashboardRegressionTest {
             .assertTextEquals("NSE/BSE trading symbol", "RELIANCE")
         composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(hasTestTag("ai.recovery.run"))
         composeRule.onNodeWithTag("ai.recovery.run").performClick()
-        composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(
-            hasText("Deterministic EOD strategy fixture response.")
-        )
+        composeRule.waitUntil(10_000) {
+            activity.fakeRepository.strategyBriefRequestCount > initialRecoveryRequests &&
+                composeRule.onAllNodesWithText("Recover EOD data + analyse")
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Retrieving and analysing…")
+                    .fetchSemanticsNodes().isEmpty()
+        }
+        // Recovery is item 7; its report, AI review and bars are items 8–10.
+        // The response is in item 9. Keep the original assertion and scroll by
+        // stable item index rather than traversing the newly inserted semantics tree.
+        logComposeThreadAudit("before-ai-recovery-result-scroll")
+        composeRule.onNodeWithTag("ai.workspace.list").performScrollToIndex(9)
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Deterministic EOD strategy fixture response.").assertIsDisplayed()
 
         // Research tools must load deterministic market evidence and attach it to
@@ -524,8 +575,8 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceUsesAutomaticProviderDiscoveryAndProviderSwitches() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToIndex(8)
-        composeRule.onNodeWithTag("scanner.ai.recovery").performScrollTo().performClick()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasTestTag("scanner.ai.recovery"))
+        composeRule.onNodeWithTag("scanner.ai.recovery").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         waitForAutomaticProviderReadiness()

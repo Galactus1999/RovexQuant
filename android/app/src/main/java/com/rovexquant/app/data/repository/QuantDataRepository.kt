@@ -33,6 +33,9 @@ import com.rovexquant.app.data.model.NseMcpResult
 import com.rovexquant.app.data.model.QuantSession
 import com.rovexquant.app.data.model.TechnicalIndicators
 import com.rovexquant.app.data.model.TechnicalIndicatorPeriods
+import com.rovexquant.app.data.model.StrategyCatalogueEntry
+import com.rovexquant.app.data.model.StrategyScanRequest
+import com.rovexquant.app.data.model.StrategyScanResponse
 
 /** Repository contract consumed by feature state holders and UI tests. */
 interface QuantDataRepository {
@@ -92,6 +95,9 @@ interface QuantDataRepository {
             adjustmentStatus = "TejHQ raw end-of-day bhavcopy OHLCV"
         )
     }
+    suspend fun fetchStrategyCatalogue(session: QuantSession): List<StrategyCatalogueEntry> = emptyList()
+    suspend fun scanStrategies(session: QuantSession, request: StrategyScanRequest): StrategyScanResponse =
+        throw UnsupportedOperationException("Strategy scanning is unavailable in this repository implementation.")
     suspend fun fetchTechnicalIndicators(
         bars: List<OhlcvBar>, startIndex: Int, periods: TechnicalIndicatorPeriods = TechnicalIndicatorPeriods()
     ): TechnicalIndicators

@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+from datetime import date, datetime, timezone
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -31,6 +33,7 @@ def migrated_postgres(monkeypatch):
     monkeypatch.setenv("QUANT_TOKEN_DATABASE_SSLMODE", "disable")
     monkeypatch.setenv("QUANT_TOKEN_MIGRATION_DATABASE_URL", database_url)
     monkeypatch.setenv("QUANT_TOKEN_DATABASE_URL", database_url)
+    monkeypatch.setenv("QUANT_MARKET_DATABASE_URL", database_url)
     monkeypatch.setenv("QUANT_TOKEN_STORAGE_MODE", "postgresql")
     monkeypatch.setenv("QUANT_TOKEN_ENCRYPTION_KEY", TEST_VAULT_KEY.decode())
 
@@ -56,7 +59,10 @@ def migrated_postgres(monkeypatch):
                 "SELECT version_num FROM alembic_version"
             ).fetchone()
             current_revision = revision_row[0] if revision_row else None
-        if current_revision != "0009_remove_dalalos_credential":
+        if current_revision not in {
+            "0009_remove_dalalos_credential",
+            "0010_scanner_action_indexes",
+        }:
             connection.execute(
                 "INSERT INTO provider_tokens(provider, encrypted_token, updated_at) "
                 "VALUES (%s, %s, %s) ON CONFLICT(provider) DO UPDATE "
@@ -83,6 +89,7 @@ def migrated_postgres(monkeypatch):
 
 
 def test_postgres_migration_creates_and_records_expected_schema(migrated_postgres):
+    assert len(EXPECTED_SCHEMA_REVISION) <= 32
     with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
         revision = connection.execute(
             "SELECT version_num FROM alembic_version"
@@ -254,6 +261,20 @@ def test_postgres_market_eod_migration_creates_provenance_tables(migrated_postgr
         "quality_status", "source_retrieved_at",
     }.issubset(bar_columns)
 
+    with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
+        corporate_indexes = {
+            row[0] for row in connection.execute(
+                "SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND tablename='market_corporate_actions'"
+            ).fetchall()
+        }
+        symbol_indexes = {
+            row[0] for row in connection.execute(
+                "SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND tablename='market_symbol_history'"
+            ).fetchall()
+        }
+    assert "ix_market_corporate_actions_exchange_date_type" in corporate_indexes
+    assert "ix_market_symbol_history_exchange_symbol_valid_from" in symbol_indexes
+
 
 def test_postgres_market_ingestion_queue_has_lease_and_retry_contract(migrated_postgres):
     with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
@@ -365,3 +386,94 @@ def test_postgres_ai_research_archive_migration_creates_bounded_history_table(mi
         "ix_ai_research_runs_task_created",
         "ix_ai_research_runs_provider_created",
     }.issubset(indexes)
+
+
+def test_postgres_bulk_history_normalizes_split_and_bonus_volume_to_as_of(migrated_postgres):
+    from rovexquant.market_data.eod_store import bulk_point_in_time_history
+
+    suffix = uuid4().hex[:8].upper()
+    symbol = f"QX{suffix}"
+    isin = f"IN{suffix}00"
+    retrieved_at = datetime(2026, 1, 3, tzinfo=timezone.utc)
+    source_hash = "a" * 64
+    try:
+        with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
+            connection.execute(
+                """
+                INSERT INTO market_symbol_history
+                    (exchange, isin, symbol, valid_from, valid_to, trading_days,
+                     provider, source_sha256, source_retrieved_at)
+                VALUES ('NSE', %s, %s, DATE '2010-01-01', NULL, 1000,
+                        'tejhq_symbol_history', %s, %s)
+                """,
+                (isin, symbol, source_hash, retrieved_at),
+            )
+            connection.execute(
+                """
+                INSERT INTO market_corporate_actions
+                    (action_id, exchange, symbol, isin, company_name, ex_date,
+                     action_type, ratio_num, ratio_den, face_value_from,
+                     face_value_to, raw_subject, provider, source_sha256,
+                     source_retrieved_at)
+                VALUES (%s, 'NSE', %s, %s, 'Scanner integration probe',
+                        DATE '2026-01-02', 'split', 1, 1, 10, 2,
+                        'combined 5:1 split and 1:1 bonus probe',
+                        'tejhq_hf_parquet', %s, %s)
+                """,
+                (uuid4(), symbol, isin, source_hash, retrieved_at),
+            )
+            bars = [
+                (date(2026, 1, 1), 990.0, 1010.0, 980.0, 1000.0, 990.0, 1000, 1_000_000.0, 0.09, 90.0),
+                (date(2026, 1, 2), 99.0, 101.0, 98.0, 100.0, 90.0, 10_000, 1_000_000.0, 0.9, 90.0),
+            ]
+            for trading_date, opening, high, low, close, previous_close, volume, turnover, factor, adjusted_close in bars:
+                connection.execute(
+                    """
+                    INSERT INTO market_eod_bars
+                        (exchange, trading_date, symbol, series, isin, company_name,
+                         open, high, low, close, previous_close, volume, trades,
+                         turnover, provider, data_mode, quality_status, source_retrieved_at)
+                    VALUES ('NSE', %s, %s, 'EQ', %s, 'Scanner integration probe',
+                            %s, %s, %s, %s, %s, %s, 100, %s,
+                            'scanner_integration_test', 'END_OF_DAY',
+                            'VERIFIED_SOURCE', %s)
+                    """,
+                    (trading_date, symbol, isin, opening, high, low, close,
+                     previous_close, volume, turnover, retrieved_at),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO market_eod_adjusted_bars
+                        (exchange, trading_date, symbol, series, isin, adjusted_close,
+                         adjustment_factor, provider, source_sha256, source_retrieved_at)
+                    VALUES ('NSE', %s, %s, 'EQ', %s, %s, %s,
+                            'tejhq_hf_parquet', %s, %s)
+                    """,
+                    (trading_date, symbol, isin, adjusted_close, factor,
+                     source_hash, retrieved_at),
+                )
+
+        result = bulk_point_in_time_history(
+            "NSE",
+            [{"isin": isin}],
+            from_date=date(2026, 1, 1),
+            to_date=date(2026, 1, 2),
+            limit_per_symbol=60,
+        )
+        assert len(result) == 2
+        before, after = result
+        assert before["raw_volume"] == 1_000
+        assert before["share_adjustment_factor"] == pytest.approx(0.1)
+        assert before["volume"] == 10_000
+        assert after["raw_volume"] == 10_000
+        assert after["share_adjustment_factor"] == pytest.approx(1.0)
+        assert after["volume"] == 10_000
+        assert before["price_basis"] == "CORPORATE_ACTION_ADJUSTED"
+        assert before["adjustment_factor"] == pytest.approx(0.09)
+        assert after["adjustment_factor"] == pytest.approx(0.9)
+    finally:
+        with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
+            connection.execute("DELETE FROM market_eod_adjusted_bars WHERE exchange='NSE' AND symbol=%s", (symbol,))
+            connection.execute("DELETE FROM market_eod_bars WHERE exchange='NSE' AND symbol=%s", (symbol,))
+            connection.execute("DELETE FROM market_corporate_actions WHERE exchange='NSE' AND symbol=%s", (symbol,))
+            connection.execute("DELETE FROM market_symbol_history WHERE exchange='NSE' AND symbol=%s", (symbol,))

@@ -3,15 +3,17 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from rovexquant.research.contracts import BacktestRequest, IndicatorRequest
+from rovexquant.research.contracts import BacktestRequest, IndicatorRequest, StrategyScanRequest
 from rovexquant.research.service import calculate_indicators, run_backtest
+from rovexquant.strategies.scanner import DAILY_SCANNER_STRATEGIES, scan_daily_universe
 from rovexquant.research.event_study import calculate_event_window
 from rovexquant.market_data.eod_store import (
-    EodStoreError, corporate_action_history_by_isin, point_in_time_symbol_history,
+    EodStoreError, bulk_point_in_time_history, corporate_action_history_by_isin,
+    latest_successful_eod_date, point_in_time_symbol_history,
     point_in_time_universe, point_in_time_universe_performance,
 )
 from rovexquant.security.dependencies import require_app_session
-from rovexquant.security.request_controls import backtest_rate_limit, indicator_rate_limit
+from rovexquant.security.request_controls import backtest_rate_limit, indicator_rate_limit, strategy_scan_rate_limit
 
 router = APIRouter(
     prefix="/api/v1/research",
@@ -142,3 +144,63 @@ def research_point_in_time_universe_performance(
         )
     except EodStoreError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+
+
+@router.post(
+    "/strategy-scan",
+    dependencies=[Depends(require_app_session), Depends(strategy_scan_rate_limit)],
+)
+def strategy_scan(request: StrategyScanRequest):
+    """Scan the full point-in-time listed universe using persisted completed EOD bars."""
+    try:
+        if len(request.strategy_ids) != len(set(request.strategy_ids)):
+            raise HTTPException(status_code=422, detail="Duplicate strategy identifiers are not allowed.")
+        unsupported = sorted(set(request.strategy_ids) - DAILY_SCANNER_STRATEGIES)
+        if unsupported:
+            raise HTTPException(status_code=422, detail="Daily EOD scanner does not support: " + ", ".join(unsupported))
+        as_of = request.as_of or latest_successful_eod_date(request.exchange)
+        universe = point_in_time_universe(request.exchange, as_of=as_of, limit=5000)
+        if universe["total_members"] > universe["returned_members"]:
+            raise HTTPException(
+                status_code=503,
+                detail="Point-in-time universe exceeds the scanner's 5,000-instrument safety bound; refusing a partial scan.",
+            )
+        if not universe["members"] or universe["members_with_bars"] == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="No point-in-time EOD universe coverage exists for the requested date.",
+            )
+        targets = [{"isin": member["isin"]} for member in universe["members"]]
+        history = bulk_point_in_time_history(
+            request.exchange,
+            targets,
+            from_date=as_of - timedelta(days=180),
+            to_date=as_of,
+            limit_per_symbol=60,
+        )
+        result = scan_daily_universe(
+            universe["members"],
+            history,
+            strategy_ids=request.strategy_ids,
+            as_of=as_of,
+            allow_unadjusted=request.allow_unadjusted,
+            include_context=request.include_context,
+            include_trade_to_trade=request.include_trade_to_trade,
+            minimum_price=request.minimum_price,
+            minimum_average_turnover=request.minimum_average_turnover,
+            max_results=request.max_results,
+        )
+        return {
+            "exchange": request.exchange,
+            "as_of": as_of.isoformat(),
+            "universe_total_members": universe["total_members"],
+            "universe_members_with_as_of_bars": universe["members_with_bars"],
+            "universe_coverage_fraction": universe["coverage_fraction"],
+            "history_rows_received": len(history),
+            "source": "PERSISTED_MARKET_EOD_AND_POINT_IN_TIME_SYMBOL_HISTORY",
+            **result,
+        }
+    except EodStoreError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
