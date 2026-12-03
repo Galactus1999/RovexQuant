@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from rovexquant.research.contracts import BacktestRequest, IndicatorRequest, StrategyScanRequest
-from rovexquant.research.service import calculate_indicators, run_backtest\nfrom rovexquant.strategies.scanner import scan_daily_universe
+from rovexquant.research.service import calculate_indicators, run_backtest\nfrom rovexquant.strategies.scanner import DAILY_SCANNER_STRATEGIES, scan_daily_universe
 from rovexquant.research.event_study import calculate_event_window
 from rovexquant.market_data.eod_store import (
     EodStoreError, bulk_point_in_time_history, corporate_action_history_by_isin,\n    latest_successful_eod_date, point_in_time_symbol_history,
@@ -151,6 +151,11 @@ def research_point_in_time_universe_performance(
 def strategy_scan(request: StrategyScanRequest):
     """Scan the full point-in-time listed universe using persisted completed EOD bars."""
     try:
+        if len(request.strategy_ids) != len(set(request.strategy_ids)):
+            raise HTTPException(status_code=422, detail="Duplicate strategy identifiers are not allowed.")
+        unsupported = sorted(set(request.strategy_ids) - DAILY_SCANNER_STRATEGIES)
+        if unsupported:
+            raise HTTPException(status_code=422, detail="Daily EOD scanner does not support: " + ", ".join(unsupported))
         as_of = request.as_of or latest_successful_eod_date(request.exchange)
         universe = point_in_time_universe(request.exchange, as_of=as_of, limit=5000)
         if universe["total_members"] > universe["returned_members"]:

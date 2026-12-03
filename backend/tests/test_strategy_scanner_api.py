@@ -1,0 +1,88 @@
+from datetime import date
+
+from fastapi.testclient import TestClient
+
+from rovexquant.api.main import app
+from rovexquant.auth import issue_app_session
+from rovexquant.research import router as research_router
+
+client = TestClient(app)
+
+
+def _bars():
+    rows = []
+    for index in range(70):
+        close = 100.0 + index
+        rows.append({
+            "isin": "INE002A01018",
+            "symbol": "RELIANCE",
+            "series": "EQ",
+            "date": date(2026, 1, 1).fromordinal(date(2026, 1, 1).toordinal() + index).isoformat(),
+            "open": close - 0.5,
+            "high": close + 1.0,
+            "low": close - 1.0,
+            "close": close,
+            "volume": 100000 + index,
+            "turnover": close * (100000 + index),
+            "quality_status": "MATCHED",
+            "price_basis": "CORPORATE_ACTION_ADJUSTED",
+        })
+    return rows
+
+
+def _headers(monkeypatch):
+    monkeypatch.setenv("QUANT_APP_USERNAME", "scanner-test")
+    monkeypatch.setenv("QUANT_APP_PASSWORD", "scanner-test-password")
+    monkeypatch.setenv("QUANT_APP_SESSION_SIGNING_KEY", "scanner-test-session-signing-key-32-bytes")
+    token, _ = issue_app_session("scanner-test", "scanner-test-password")
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_strategy_scan_endpoint_requires_authenticated_session():
+    response = client.post(
+        "/api/v1/research/strategy-scan",
+        json={"strategy_ids": ["trend.ema_alignment"]},
+    )
+    assert response.status_code == 401
+
+
+def test_strategy_scan_endpoint_uses_pit_universe_and_bulk_adjusted_history(monkeypatch):
+    headers = _headers(monkeypatch)
+    monkeypatch.setattr(research_router, "latest_successful_eod_date", lambda exchange: date(2026, 3, 11))
+    monkeypatch.setattr(research_router, "point_in_time_universe", lambda exchange, as_of, limit: {
+        "total_members": 1,
+        "returned_members": 1,
+        "members_with_bars": 1,
+        "coverage_fraction": 1.0,
+        "members": [{"isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ"}],
+    })
+    monkeypatch.setattr(research_router, "bulk_point_in_time_history", lambda *args, **kwargs: _bars())
+
+    response = client.post(
+        "/api/v1/research/strategy-scan",
+        headers=headers,
+        json={"strategy_ids": ["trend.ema_alignment"], "max_results": 50},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["universe_total_members"] == 1
+    assert payload["history_rows_received"] == 70
+    assert payload["data_mode"] == "END_OF_DAY"
+    assert payload["universe_method"] == "POINT_IN_TIME_ISIN_IDENTITY"
+    assert payload["results"]
+    assert payload["results"][0]["symbol"] == "RELIANCE"
+
+
+def test_strategy_scan_rejects_intraday_strategy_before_database_access(monkeypatch):
+    headers = _headers(monkeypatch)
+    monkeypatch.setattr(
+        research_router, "latest_successful_eod_date",
+        lambda exchange: (_ for _ in ()).throw(AssertionError("DB date lookup must not run")),
+    )
+    response = client.post(
+        "/api/v1/research/strategy-scan",
+        headers=headers,
+        json={"strategy_ids": ["intraday.session_vwap_cross"]},
+    )
+    assert response.status_code == 422
+    assert "does not support" in response.json()["detail"]

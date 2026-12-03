@@ -8,6 +8,8 @@ from typing import Any
 
 from rovexquant.strategies.registry import default_registry
 
+_REGISTRY = default_registry()
+
 DAILY_SCANNER_STRATEGIES = frozenset({
     "trend.sma_crossover",
     "trend.ema_alignment",
@@ -51,8 +53,7 @@ def _validate_bars(bars: list[dict[str, Any]]) -> str | None:
 
 
 def _evaluate(strategy_id: str, bars: list[dict[str, Any]]) -> str:
-    registry = default_registry()
-    strategy = registry.get(strategy_id)
+    strategy = _REGISTRY.get(strategy_id)
     highs = [float(bar["high"]) for bar in bars]
     lows = [float(bar["low"]) for bar in bars]
     closes = [float(bar["close"]) for bar in bars]
@@ -119,7 +120,6 @@ def scan_daily_universe(
         strategy_id: Counter() for strategy_id in strategy_ids
     }
     matches: list[dict[str, Any]] = []
-    active_members = 0
 
     for member in members:
         isin = str(member.get("isin") or "")
@@ -135,7 +135,6 @@ def scan_daily_universe(
         if series not in ({"EQ", "BE"} if include_trade_to_trade else {"EQ"}):
             counters["ineligible_series"] += 1
             continue
-        active_members += 1
         if bars[-1]["date"] > as_of.isoformat():
             counters["future_history"] += 1
             continue
