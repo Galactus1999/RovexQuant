@@ -58,7 +58,7 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
     assert "market_symbol_history" in query
     assert "market_eod_adjusted_bars" in query
     assert "ROW_NUMBER() OVER" in query
-    assert params == (["INE002A01018"], "NSE", date(2026, 1, 1), date(2026, 11, 27), 320)
+    assert params == (["INE002A01018"], "NSE", date(2026, 1, 1), date(2026, 11, 27), 60)
 
 
 def test_bulk_point_in_time_history_rejects_duplicate_or_invalid_isin_before_database(monkeypatch):
@@ -88,5 +88,5 @@ def test_bulk_point_in_time_history_enforces_bounded_universe_and_history():
         eod_store.bulk_point_in_time_history(
             "NSE", [{"isin": "INE002A01018"}],
             from_date=date(2026, 1, 1), to_date=date(2026, 1, 31),
-            limit_per_symbol=401,
+            limit_per_symbol=101,
         )

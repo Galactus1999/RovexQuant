@@ -174,9 +174,9 @@ def strategy_scan(request: StrategyScanRequest):
         history = bulk_point_in_time_history(
             request.exchange,
             targets,
-            from_date=as_of - timedelta(days=600),
+            from_date=as_of - timedelta(days=180),
             to_date=as_of,
-            limit_per_symbol=320,
+            limit_per_symbol=60,
         )
         result = scan_daily_universe(
             universe["members"],

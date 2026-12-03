@@ -507,7 +507,7 @@ def bulk_point_in_time_history(
     *,
     from_date: date,
     to_date: date,
-    limit_per_symbol: int = 320,
+    limit_per_symbol: int = 60,
 ) -> list[dict[str, Any]]:
     """Fetch adjusted, ISIN-stable daily history for a bounded point-in-time universe.
 
@@ -521,8 +521,8 @@ def bulk_point_in_time_history(
         raise EodStoreError("Point-in-time bulk history requires 1 to 5,000 instruments", 422)
     if from_date > to_date or (to_date - from_date).days > 6200:
         raise EodStoreError("Point-in-time bulk history date range is invalid", 422)
-    if not 1 <= limit_per_symbol <= 400:
-        raise EodStoreError("Per-instrument history limit must be between 1 and 400", 422)
+    if not 1 <= limit_per_symbol <= 100:
+        raise EodStoreError("Per-instrument history limit must be between 1 and 100", 422)
 
     isins: list[str] = []
     seen: set[str] = set()
