@@ -89,6 +89,7 @@ def migrated_postgres(monkeypatch):
 
 
 def test_postgres_migration_creates_and_records_expected_schema(migrated_postgres):
+    assert len(EXPECTED_SCHEMA_REVISION) <= 32
     with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
         revision = connection.execute(
             "SELECT version_num FROM alembic_version"
