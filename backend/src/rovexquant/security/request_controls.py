@@ -128,3 +128,5 @@ nse_tool_rate_limit = rate_limit("nse-tool-call", limit=6, window_seconds=60)
 ai_request_rate_limit = rate_limit("ai-request", limit=10, window_seconds=60)
 provider_credential_rate_limit = rate_limit("provider-credential", limit=10, window_seconds=60)
 eod_snapshot_rate_limit = rate_limit("eod-snapshot", limit=3, window_seconds=60)
+
+strategy_scan_rate_limit = rate_limit("strategy-scan", limit=2, window_seconds=60)

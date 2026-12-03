@@ -253,6 +253,29 @@ def latest_ingestion_status(exchange: str = "NSE") -> dict[str, Any]:
     return {"exchange": market, **dict(zip(keys, row, strict=True))}
 
 
+
+def latest_successful_eod_date(exchange: str = "NSE") -> date:
+    """Return the newest trading date from a successfully committed ingestion run."""
+    market = exchange.strip().upper()
+    if market not in _SERIES:
+        raise EodStoreError("Exchange must be NSE or BSE", 422)
+    try:
+        with connect() as connection:
+            row = connection.execute(
+                """
+                SELECT MAX(trading_date)
+                FROM market_ingestion_runs
+                WHERE exchange=%s AND status='SUCCEEDED' AND trading_date IS NOT NULL
+                """,
+                (market,),
+            ).fetchone()
+    except psycopg.Error as error:
+        raise EodStoreError("Latest successful EOD date is unavailable; verify market database connectivity") from error
+    if not row or row[0] is None:
+        raise EodStoreError("No successfully ingested EOD trading date is available", 404)
+    return row[0]
+
+
 def latest_persisted_snapshot(exchange: str = "NSE", *, limit: int = 20) -> dict[str, Any]:
     """Build the Market Pulse snapshot only from the latest successful PostgreSQL batch."""
     market = exchange.strip().upper()
