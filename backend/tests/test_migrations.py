@@ -453,8 +453,8 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_volume_to_as_of(migrat
                 )
 
         result = bulk_point_in_time_history(
-            [isin],
-            exchange="NSE",
+            "NSE",
+            [{"isin": isin}],
             from_date=date(2026, 1, 1),
             to_date=date(2026, 1, 2),
             limit_per_symbol=60,
