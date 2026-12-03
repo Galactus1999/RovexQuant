@@ -195,6 +195,7 @@ fun StrategyScannerScreen(
                     Spacer(Modifier.height(7.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         ScannerMetric("Point-in-time universe", result.universeTotalMembers.toString())
+                        ScannerMetric("Members with history", result.membersWithHistory.toString())
                         ScannerMetric("Eligible history", result.eligibleWithValidHistory.toString())
                         ScannerMetric("Matches", result.matchesTotal.toString())
                     }
@@ -208,6 +209,21 @@ fun StrategyScannerScreen(
                     if (result.resultsTruncated) {
                         Text("Results limited to ${result.matchesReturned}; ${result.matchesTotal} matches existed.", color = Gold, fontSize = 10.sp)
                     }
+                    if (result.strategyCounts.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Eyebrow("Strategy evaluation")
+                        result.strategyCounts.forEach { (strategyId, counts) ->
+                            val summary = counts.entries.sortedBy { it.key }.joinToString(" · ") {
+                                "${it.key.replace('_', ' ')} ${it.value}"
+                            }
+                            Text(
+                                "$strategyId — $summary",
+                                color = Muted,
+                                fontSize = 9.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
                     if (result.exclusions.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Eyebrow("Data exclusions")
@@ -218,7 +234,11 @@ fun StrategyScannerScreen(
                     if (result.results.isEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "No selected strategy conditions matched the eligible instruments. This is a valid scan result, not a scanner failure.",
+                            if (result.eligibleWithValidHistory == 0) {
+                                "No instruments passed the history, data-quality, price-basis and liquidity filters. Review the exclusion counts before interpreting this scan."
+                            } else {
+                                "No selected strategy conditions matched the eligible instruments. This is a valid scan result, not a scanner failure."
+                            },
                             color = Muted,
                             fontSize = 11.sp,
                             lineHeight = 17.sp
