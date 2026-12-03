@@ -376,8 +376,8 @@ class QuantDashboardRegressionTest {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("No local dataset loaded"))
-        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Universe scan"))
+        composeRule.onNodeWithText("Universe scan").assertIsDisplayed()
         composeRule.onNodeWithText("More").performClick()
         composeRule.onNodeWithText("Signals").performClick()
         composeRule.onNodeWithText("Signals.").assertIsDisplayed()
@@ -439,8 +439,8 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceConnectsResearchToolsAndEodRecoveryActions() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open AI data recovery"))
-        composeRule.onNodeWithText("Open AI data recovery").performClick()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open Quant AI research"))
+        composeRule.onNodeWithText("Open Quant AI research").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         // The research history is below the initial viewport in a LazyColumn.
