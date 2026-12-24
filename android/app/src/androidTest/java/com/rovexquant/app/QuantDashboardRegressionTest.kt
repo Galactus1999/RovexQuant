@@ -431,6 +431,8 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithTag("scanner.local.list")
             .performScrollToNode(hasText("No local dataset loaded"))
         composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.local.list")
+            .performScrollToNode(hasText("Open AI data recovery"))
         composeRule.onNodeWithText("Open AI data recovery").assertIsDisplayed()
         composeRule.onNodeWithTag("scanner.mode.eod").performClick()
         composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments.")
