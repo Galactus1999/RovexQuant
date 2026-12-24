@@ -43,7 +43,7 @@ fun StrategyScannerScreen(
 ) {
     var mode by rememberSaveable { mutableStateOf("EOD") }
     val stateHolder = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize().testTag("scanner.list")) {
+    Column(Modifier.fillMaxSize().testTag("scanner.workspace")) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
