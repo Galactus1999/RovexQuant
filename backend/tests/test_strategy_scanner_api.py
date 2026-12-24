@@ -28,6 +28,7 @@ def _bars():
             "price_basis": "CORPORATE_ACTION_ADJUSTED",
             "adjustment_factor": 1.0,
             "share_adjustment_factor": 1.0,
+            "share_adjustment_valid": True,
             "raw_volume": 100000 + index,
         })
     return rows
@@ -76,7 +77,7 @@ def test_strategy_scan_endpoint_uses_pit_universe_and_bulk_adjusted_history(monk
     assert payload["data_mode"] == "END_OF_DAY"
     assert payload["universe_method"] == "POINT_IN_TIME_ISIN_IDENTITY"
     assert payload["price_basis_policy"] == "POINT_IN_TIME_ADJUSTED_ONLY"
-    assert payload["volume_basis_policy"] == "SPLIT_BONUS_ADJUSTED_TO_AS_OF_DATE"
+    assert payload["volume_basis_policy"] == "SPLIT_BONUS_ADJUSTED_TO_AS_OF_DATE_OR_EXCLUDED_ON_INCOMPLETE_ACTION_DATA"
     assert payload["results"]
     assert payload["results"][0]["symbol"] == "RELIANCE"
     assert payload["results"][0]["price_basis"] == "POINT_IN_TIME_ADJUSTED"
