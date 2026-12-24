@@ -548,14 +548,14 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_and_fails_closed(migra
                     INSERT INTO market_eod_bars(
                         exchange, trading_date, symbol, series, isin, company_name,
                         open, high, low, close, previous_close, volume, trades, turnover,
-                        provider, data_mode, quality_status, source_retrieved_at
+                        provider, source_sha256, data_mode, quality_status, source_retrieved_at
                     ) VALUES (
                         'NSE', %s, %s, 'EQ', %s, 'Scanner integration fixture',
                         100, 110, 90, 105, 98, 1000, 10, 105000,
-                        'scanner-integration', 'END_OF_DAY', 'VERIFIED_SOURCE', %s
+                        'scanner-integration', %s, 'END_OF_DAY', 'VERIFIED_SOURCE', %s
                     )
                     """,
-                    (bar_date, symbol, isin, now),
+                    (bar_date, symbol, isin, "d" * 64, now),
                 )
                 connection.execute(
                     """
