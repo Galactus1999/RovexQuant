@@ -90,7 +90,7 @@ fun EodUniverseScannerContent(
     val turnoverValid = turnoverValue != null && turnoverValue.isFinite() && turnoverValue >= 0.0
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("scanner.eod.list"),
+        modifier = modifier.fillMaxSize().testTag("scanner.list"),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
