@@ -153,17 +153,27 @@ fun MarketPulseScreen(
         rankedSectors.map { sector ->
             val quote = indexKeys[sector.benchmark]?.let { ticks[it] }
             val fresh = quote?.let { it.quality == "VALID" && isFresh(it) } == true
+            val available = quote?.let {
+                it.quality in setOf("VALID", "STALE") &&
+                    it.lastPrice.isFinite() && it.lastPrice > 0.0 &&
+                    (it.changePercent == null || it.changePercent.isFinite())
+            } == true
             SectorHeatmapTile(
                 label = sector.sector,
                 benchmark = sector.benchmark,
-                changePercent = quote?.changePercent?.takeIf { fresh },
-                lastPrice = quote?.lastPrice?.takeIf { fresh },
+                // Keep the last verified observation visible when the stream is stale.
+                // Freshness is a separate status, not a reason to erase the price.
+                changePercent = quote?.changePercent?.takeIf { available },
+                lastPrice = quote?.lastPrice?.takeIf { available },
                 receivedAt = quote?.receivedAt,
-                isFresh = fresh
+                isFresh = fresh,
+                isAvailable = available
             )
         }
     }
-    val liveSectorCount = sectorTiles.count { it.isFresh }
+    val liveSectorCount = sectorTiles.count { it.isFresh && it.isAvailable }
+    val lastObservedSectorCount = sectorTiles.count { it.isAvailable && !it.isFresh }
+    val unavailableSectorCount = sectorTiles.count { !it.isAvailable }
     val exchangeClock = latestTick?.exchangeTimestamp?.substringAfter("T")?.take(8) ?: "unavailable"
     val receiveClock = latestTick?.receivedAt?.substringAfter("T")?.take(8) ?: "unavailable"
 
@@ -215,7 +225,7 @@ fun MarketPulseScreen(
                 }
                 Text(
                     if (subscriptionMode == "full")
-                        "Full Feed is active only for NIFTY 50, NIFTY BANK and equities marked with the Depth button. Selected equities: ${fullFeedInstrumentKeys.size}/1,998."
+                        "Full Feed includes ${indexKeys.values.distinct().size} verified NSE index benchmarks plus equities marked with the Depth button. Selected equities: ${fullFeedInstrumentKeys.size}/${(2_000 - indexKeys.values.distinct().size).coerceAtLeast(0)}."
                     else
                         "LTPC streams the broad NSE universe. Use the Depth button on selected equities to add them to the Full Feed watchlist.",
                     color = Muted,
@@ -347,7 +357,7 @@ fun MarketPulseScreen(
                             modifier = Modifier.testTag("market.sector.heading")
                         )
                         Text(
-                            "$liveSectorCount / ${sectorTiles.size} fresh quotes · red / green cube heatmap",
+                            "$liveSectorCount live · $lastObservedSectorCount last observed · $unavailableSectorCount unavailable",
                             color = Muted,
                             fontSize = 10.sp
                         )
