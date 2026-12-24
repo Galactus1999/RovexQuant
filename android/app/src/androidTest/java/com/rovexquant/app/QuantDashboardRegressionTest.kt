@@ -388,17 +388,15 @@ class QuantDashboardRegressionTest {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.local.list")
+            .performScrollToNode(hasText("No local dataset loaded"))
+        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
         composeRule.onNodeWithTag("scanner.list")
             .performScrollToNode(hasText("Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used."))
         composeRule.onNodeWithText(
             "Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used."
         ).assertIsDisplayed()
-        composeRule.onNodeWithTag("scanner.mode.local").performClick()
-        composeRule.onNodeWithTag("scanner.local.list")
-            .performScrollToNode(hasText("No local dataset loaded"))
-        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
-        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
-        composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
         composeRule.onNodeWithText("More").performClick()
         composeRule.onNodeWithText("Signals").performClick()
         composeRule.onNodeWithText("Signals.").assertIsDisplayed()
@@ -427,7 +425,6 @@ class QuantDashboardRegressionTest {
     @Test fun strategyScannerPreservesOfflineLocalCsvResearchMode() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.mode.local").performClick()
         composeRule.onNodeWithTag("scanner.local.list")
             .performScrollToNode(hasText("No local dataset loaded"))
         composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
@@ -437,6 +434,8 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithTag("scanner.mode.eod").performClick()
         composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used.")
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.mode.local").performClick()
+        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
     }
 
     @Test fun settingsWorkspaceSeparatesProviderCredentialsFromMarketDashboard() {
@@ -476,6 +475,7 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceConnectsResearchToolsAndEodRecoveryActions() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
+        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
         composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open Quant AI research"))
         composeRule.onNodeWithText("Open Quant AI research").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
@@ -561,6 +561,7 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceUsesAutomaticProviderDiscoveryAndProviderSwitches() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
+        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
         composeRule.onNodeWithTag("scanner.list")
             .performScrollToNode(hasTestTag("scanner.ai.recovery"))
         composeRule.onNodeWithTag("scanner.ai.recovery").performClick()
