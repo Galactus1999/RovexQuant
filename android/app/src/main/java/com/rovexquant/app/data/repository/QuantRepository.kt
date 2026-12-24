@@ -31,6 +31,9 @@ import com.rovexquant.app.data.model.NseMcpResult
 import com.rovexquant.app.data.model.QuantSession
 import com.rovexquant.app.data.model.TechnicalIndicators
 import com.rovexquant.app.data.model.TechnicalIndicatorPeriods
+import com.rovexquant.app.data.model.StrategyCatalogueEntry
+import com.rovexquant.app.data.model.StrategyScanRequest
+import com.rovexquant.app.data.model.StrategyScanResponse
 import com.rovexquant.app.data.remote.MarketStreamController
 import com.rovexquant.app.data.remote.QuantApi
 import com.rovexquant.app.data.remote.TejHqOhlcvClient
@@ -254,6 +257,12 @@ class QuantRepository(context: Context) : QuantDataRepository {
             ?: throw IllegalStateException("Sign in again before calculating technical indicators.")
         QuantApi.fetchTechnicalIndicators(session, bars, startIndex, periods)
     }
+
+    override suspend fun fetchStrategyCatalogue(session: QuantSession): List<StrategyCatalogueEntry> =
+        withContext(Dispatchers.IO) { QuantApi.fetchStrategyCatalogue(session) }
+
+    override suspend fun scanStrategies(session: QuantSession, request: StrategyScanRequest): StrategyScanResponse =
+        withContext(Dispatchers.IO) { QuantApi.scanStrategies(session, request) }
 
     override suspend fun fetchEventStudy(
         session: QuantSession, symbol: String, eventDate: String, benchmarkSymbol: String?
