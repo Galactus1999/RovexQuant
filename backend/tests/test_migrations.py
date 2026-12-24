@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
@@ -13,6 +15,7 @@ from alembic.config import Config
 from cryptography.fernet import Fernet, InvalidToken
 
 from rovexquant.db.schema import EXPECTED_SCHEMA_REVISION
+from rovexquant.market_data import eod_store
 from rovexquant.market_data import upstox_credentials as vault
 
 pytestmark = pytest.mark.integration
@@ -477,3 +480,139 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_volume_to_as_of(migrat
             connection.execute("DELETE FROM market_eod_bars WHERE exchange='NSE' AND symbol=%s", (symbol,))
             connection.execute("DELETE FROM market_corporate_actions WHERE exchange='NSE' AND symbol=%s", (symbol,))
             connection.execute("DELETE FROM market_symbol_history WHERE exchange='NSE' AND symbol=%s", (symbol,))
+
+
+def test_postgres_bulk_history_normalizes_split_and_bonus_and_fails_closed(migrated_postgres, monkeypatch):
+    monkeypatch.setenv("QUANT_MARKET_DATABASE_URL", migrated_postgres)
+    now = datetime.now(timezone.utc)
+    bar_date = date(2026, 11, 25)
+    ex_date = date(2026, 11, 26)
+    cases = [
+        {
+            "action_type": "split",
+            "face_value_from": 10,
+            "face_value_to": 2,
+            "ratio_num": 1,
+            "ratio_den": 1,
+            "expected_factor": 0.2,
+            "expected_volume": 5000,
+            "valid": True,
+        },
+        {
+            "action_type": "bonus",
+            "face_value_from": None,
+            "face_value_to": None,
+            "ratio_num": 1,
+            "ratio_den": 1,
+            "expected_factor": 0.5,
+            "expected_volume": 2000,
+            "valid": True,
+        },
+        {
+            "action_type": "split",
+            "face_value_from": None,
+            "face_value_to": None,
+            "ratio_num": None,
+            "ratio_den": None,
+            "expected_factor": None,
+            "expected_volume": None,
+            "valid": False,
+        },
+    ]
+    targets = []
+    symbols = []
+    isins = []
+    for case in cases:
+        isin = "IN" + uuid4().hex[:10].upper()
+        symbol = "SCN" + uuid4().hex[:8].upper()
+        targets.append({"isin": isin})
+        symbols.append(symbol)
+        isins.append(isin)
+
+    try:
+        with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
+            for case, target, symbol in zip(cases, targets, symbols):
+                isin = target["isin"]
+                source_hash = "a" * 64
+                connection.execute(
+                    """
+                    INSERT INTO market_symbol_history(
+                        exchange, isin, symbol, valid_from, valid_to, trading_days,
+                        provider, source_sha256, source_retrieved_at
+                    ) VALUES ('NSE', %s, %s, %s, NULL, 1, 'scanner-integration', %s, %s)
+                    """,
+                    (isin, symbol, bar_date - timedelta(days=30), source_hash, now),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO market_eod_bars(
+                        exchange, trading_date, symbol, series, isin, company_name,
+                        open, high, low, close, previous_close, volume, trades, turnover,
+                        provider, data_mode, quality_status, source_retrieved_at
+                    ) VALUES (
+                        'NSE', %s, %s, 'EQ', %s, 'Scanner integration fixture',
+                        100, 110, 90, 105, 98, 1000, 10, 105000,
+                        'scanner-integration', 'END_OF_DAY', 'VERIFIED_SOURCE', %s
+                    )
+                    """,
+                    (bar_date, symbol, isin, now),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO market_eod_adjusted_bars(
+                        exchange, trading_date, symbol, series, isin, adjusted_close,
+                        adjustment_factor, provider, source_sha256, source_retrieved_at
+                    ) VALUES ('NSE', %s, %s, 'EQ', %s, 115.5, 1.1,
+                              'tejhq_hf_parquet', %s, %s)
+                    """,
+                    (bar_date, symbol, isin, "b" * 64, now),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO market_corporate_actions(
+                        action_id, exchange, symbol, isin, company_name, ex_date,
+                        record_date, action_type, ratio_num, ratio_den, cash_amount,
+                        face_value_from, face_value_to, raw_subject, provider,
+                        source_sha256, source_retrieved_at
+                    ) VALUES (%s, 'NSE', %s, %s, 'Scanner integration fixture', %s,
+                              NULL, %s, %s, %s, NULL, %s, %s, %s,
+                              'tejhq_hf_parquet', %s, %s)
+                    """,
+                    (
+                        uuid4(), symbol, isin, ex_date, case["action_type"],
+                        case["ratio_num"], case["ratio_den"], case["face_value_from"],
+                        case["face_value_to"], f"scanner fixture {symbol}", "c" * 64, now,
+                    ),
+                )
+
+        rows = eod_store.bulk_point_in_time_history(
+            "NSE", targets, from_date=bar_date - timedelta(days=1), to_date=ex_date,
+            limit_per_symbol=60,
+        )
+        by_isin = {row["isin"]: row for row in rows}
+        assert len(by_isin) == 3
+        for case, target in zip(cases, targets):
+            row = by_isin[target["isin"]]
+            assert row["share_adjustment_valid"] is case["valid"]
+            assert row["share_adjustment_factor"] == case["expected_factor"]
+            assert row["volume"] == case["expected_volume"]
+            if not case["valid"]:
+                assert row["volume_basis"] == "UNRESOLVED_SHARE_ACTION"
+    finally:
+        with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
+            connection.execute(
+                "DELETE FROM market_corporate_actions WHERE symbol = ANY(%s)",
+                (symbols,),
+            )
+            connection.execute(
+                "DELETE FROM market_eod_adjusted_bars WHERE symbol = ANY(%s)",
+                (symbols,),
+            )
+            connection.execute(
+                "DELETE FROM market_eod_bars WHERE symbol = ANY(%s)",
+                (symbols,),
+            )
+            connection.execute(
+                "DELETE FROM market_symbol_history WHERE isin = ANY(%s)",
+                (isins,),
+            )
