@@ -435,6 +435,8 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag("scanner.mode.local").performClick()
+        composeRule.onNodeWithTag("scanner.local.list")
+            .performScrollToNode(hasText("No local dataset loaded"))
         composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
     }
 
