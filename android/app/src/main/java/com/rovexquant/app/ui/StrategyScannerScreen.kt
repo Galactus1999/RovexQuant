@@ -11,6 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.rovexquant.app.data.model.QuantSession
+import com.rovexquant.app.data.repository.QuantDataRepository
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -33,7 +36,53 @@ private enum class Horizon(val title: String, val range: String, val summary: St
 private data class StrategyItem(val name: String, val detail: String, val status: String, val implemented: Boolean)
 
 @Composable
-fun StrategyScannerScreen(onOpenAi: () -> Unit = {}) {
+fun StrategyScannerScreen(
+    session: QuantSession,
+    repository: QuantDataRepository,
+    onOpenAi: () -> Unit = {}
+) {
+    var mode by rememberSaveable { mutableStateOf("EOD") }
+    val stateHolder = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize().testTag("scanner.list")) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = mode == "EOD",
+                onClick = { mode = "EOD" },
+                label = { Text("EOD Universe") },
+                modifier = Modifier.testTag("scanner.mode.eod")
+            )
+            FilterChip(
+                selected = mode == "LOCAL_CSV",
+                onClick = { mode = "LOCAL_CSV" },
+                label = { Text("Local CSV") },
+                modifier = Modifier.testTag("scanner.mode.local")
+            )
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            stateHolder.SaveableStateProvider(mode) {
+                if (mode == "EOD") {
+                    EodUniverseScannerContent(
+                        session = session,
+                        repository = repository,
+                        onOpenAi = onOpenAi,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    LocalCsvStrategyResearchContent(
+                        onOpenAi = onOpenAi,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalCsvStrategyResearchContent(onOpenAi: () -> Unit = {}, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var localSummary by remember { mutableStateOf<OhlcvResearchSummary?>(null) }
     var loadingLocalData by remember { mutableStateOf(false) }
@@ -87,7 +136,7 @@ fun StrategyScannerScreen(onOpenAi: () -> Unit = {}) {
             StrategyItem("Low volatility", "Risk-aware universe and concentration filters", "Research candidate", false)
         )
     }
-    LazyColumn(modifier = Modifier.fillMaxSize().testTag("scanner.list"), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = modifier.fillMaxSize().testTag("scanner.local.list"), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { SectionHeading("Research workbench", "Strategy scanner.", "Historical data first. No live signals until a strategy is validated.") }
         item {
             when {
