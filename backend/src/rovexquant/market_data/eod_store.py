@@ -567,7 +567,7 @@ def bulk_point_in_time_history(
                                ELSE NULL
                            END AS factor
                     FROM market_corporate_actions ca
-                    JOIN LATERAL (
+                    LEFT JOIN LATERAL (
                         SELECT history.isin
                         FROM market_symbol_history history
                         WHERE history.exchange=ca.exchange
@@ -577,7 +577,8 @@ def bulk_point_in_time_history(
                         ORDER BY history.valid_from DESC, history.source_retrieved_at DESC
                         LIMIT 1
                     ) AS action_identity ON TRUE
-                    JOIN requested ON requested.isin=action_identity.isin
+                    JOIN requested
+                      ON requested.isin=COALESCE(action_identity.isin, ca.isin)
                     WHERE ca.exchange=%s AND ca.ex_date > %s AND ca.ex_date <= %s
                       AND ca.action_type IN ('split', 'bonus')
                 ),
