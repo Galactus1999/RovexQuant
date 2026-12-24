@@ -29,6 +29,7 @@ def _bars(count=70, *, basis="CORPORATE_ACTION_ADJUSTED", signal_shape="rising")
             "price_basis": basis,
             "adjustment_factor": 1.0 if basis == "CORPORATE_ACTION_ADJUSTED" else None,
             "share_adjustment_factor": 1.0,
+            "share_adjustment_valid": True,
             "raw_volume": 100000 + index,
         })
     return rows
@@ -188,3 +189,18 @@ def test_as_of_rebase_removes_future_actions_and_restates_split_volume():
     assert bars[-1]["volume"] == 100000 + len(bars) - 1
     assert bars[0]["price_basis"] == "POINT_IN_TIME_ADJUSTED"
     assert bars[0]["adjustment_factor_as_of"] == 0.5
+
+
+
+def test_daily_scanner_excludes_instruments_with_unresolved_split_or_bonus_adjustment():
+    bars = _bars()
+    bars[0]["share_adjustment_valid"] = False
+    result = scan_daily_universe(
+        [_member()],
+        bars,
+        strategy_ids=["breakout.volume_confirmed"],
+        as_of=date.fromisoformat(bars[-1]["date"]),
+    )
+    assert result["results"] == []
+    assert result["eligible_with_valid_history"] == 0
+    assert result["exclusions"]["UNRESOLVED_SHARE_ADJUSTMENT"] == 1
