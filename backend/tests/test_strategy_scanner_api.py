@@ -1,12 +1,21 @@
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
 from rovexquant.api.main import app
 from rovexquant.auth import issue_app_session
 from rovexquant.research import router as research_router
+from rovexquant.security.request_controls import rate_limiter
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_process_local_rate_limiter():
+    rate_limiter.clear()
+    yield
+    rate_limiter.clear()
 
 
 def _bars():
