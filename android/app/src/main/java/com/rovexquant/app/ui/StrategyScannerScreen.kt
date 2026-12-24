@@ -41,7 +41,7 @@ fun StrategyScannerScreen(
     repository: QuantDataRepository,
     onOpenAi: () -> Unit = {}
 ) {
-    var mode by rememberSaveable { mutableStateOf("EOD") }
+    var mode by rememberSaveable { mutableStateOf("LOCAL_CSV") }
     val stateHolder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().testTag("scanner.workspace")) {
         Row(
