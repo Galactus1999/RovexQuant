@@ -429,6 +429,49 @@ jobs:
           id
           test -r /dev/kvm
           test -w /dev/kvm
+      - name: Preinstall Android 15 emulator packages with bounded retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?ANDROID_HOME/ANDROID_SDK_ROOT is required}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          # sdkmanager is the final command in this pipeline; ignore only yes(1)'s expected SIGPIPE.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          IMAGE_DIR="$SDK_ROOT/system-images/android-35/google_apis/x86_64"
+          for attempt in 1 2 3; do
+            echo "Android SDK package preflight attempt $attempt/3"
+            if "$SDKMANAGER" --install 'build-tools;37.0.0' platform-tools 'platforms;android-35' emulator 'system-images;android-35;google_apis;x86_64' --channel=0; then
+              if [[ -s "$SDK_ROOT/build-tools/37.0.0/source.properties" \
+                && -x "$SDK_ROOT/platform-tools/adb" \
+                && -s "$SDK_ROOT/platforms/android-35/android.jar" \
+                && -x "$SDK_ROOT/emulator/emulator" \
+                && -s "$IMAGE_DIR/system.img" \
+                && -s "$IMAGE_DIR/package.xml" ]]; then
+                echo "Verified Android 15 emulator SDK packages are installed."
+                exit 0
+              fi
+              echo "::warning::sdkmanager returned success but one or more required package files are missing."
+            else
+              echo "::warning::sdkmanager package installation failed on attempt $attempt."
+            fi
+            # Discard only the incomplete API 35 system-image payload and SDK download staging files.
+            if [[ ! -s "$IMAGE_DIR/system.img" || ! -s "$IMAGE_DIR/package.xml" ]]; then
+              rm -rf "$IMAGE_DIR"
+            fi
+            if [[ -d "$SDK_ROOT/.temp" ]]; then
+              find "$SDK_ROOT/.temp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            fi
+            # The SDK manager's download cache is disposable; remove potentially corrupt archives before retrying.
+            if [[ -d "$HOME/.android/cache" ]]; then
+              find "$HOME/.android/cache" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep "$((attempt * 10))"; fi
+          done
+          echo "::error::Android 15 emulator SDK packages could not be installed and verified after 3 attempts."
+          exit 1
       - name: Preserve emulator environment diagnostics
         if: always()
         shell: bash
@@ -478,7 +521,7 @@ jobs:
   quant-android-lock-persist:
     name: Quant Android Dependency Lock Persistence
     needs: quant-android-build
-    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/quant-phase1-engineering-foundations')) || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/background-csv-eod-refresh' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/quant-phase1-engineering-foundations')) || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'feat/background-csv-eod-refresh' || github.event.pull_request.head.ref == 'fix/compose-test-thread-affinity-v2') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -566,7 +609,7 @@ jobs:
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "[skip ci] build(android): persist dependency lock and verification metadata"
+            git commit -m "build(android): persist dependency lock and verification metadata"
             TARGET_BRANCH="${GITHUB_REF_NAME}"
             if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
               TARGET_BRANCH="${{ github.event.pull_request.head.ref }}"
