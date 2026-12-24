@@ -98,7 +98,7 @@ def _prepare_bars_for_as_of(
             return "UNADJUSTED_HISTORY_EXCLUDED"
         for bar in bars:
             try:
-                share_factor = float(bar.get("share_adjustment_factor", 1.0))
+                share_factor = float(bar["share_adjustment_factor"])
                 raw_volume = int(bar.get("raw_volume", bar["volume"]))
             except (TypeError, ValueError, OverflowError):
                 return "INVALID_SHARE_ADJUSTMENT_FACTOR"
