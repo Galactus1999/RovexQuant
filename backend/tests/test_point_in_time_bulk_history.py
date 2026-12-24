@@ -68,6 +68,8 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
     split_formula = query.split("WHEN ca.action_type='split'", 1)[1].split("WHEN ca.action_type='bonus'", 1)[0]
     assert "ratio_num" not in split_formula
     assert "ca.face_value_to::numeric / ca.face_value_from::numeric" in split_formula
+    assert "LEFT JOIN LATERAL" in query
+    assert "COALESCE(action_identity.isin, ca.isin)" in query
     assert "history.valid_from < ca.ex_date" in query
     assert "ca.action_type IN ('split', 'bonus')" in query
     assert "ROW_NUMBER() OVER" in query
