@@ -34,7 +34,7 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
         "INE002A01018", "RELIANCE", "EQ", date(2026, 11, 26),
         110.0, 115.5, 108.9, 114.4, 107.8, 1000, 114400.0,
         "tejhq_eod", "MATCHED", datetime(2026, 11, 27, tzinfo=timezone.utc),
-        500, "CORPORATE_ACTION_ADJUSTED", 1.1, 0.5,
+        500, "CORPORATE_ACTION_ADJUSTED", 1.1, 0.5, True,
     )])
     monkeypatch.setattr(eod_store, "connect", lambda: connection)
 
@@ -53,6 +53,7 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
     assert rows[0]["volume"] == 2000
     assert rows[0]["raw_volume"] == 1000
     assert rows[0]["share_adjustment_factor"] == 0.5
+    assert rows[0]["share_adjustment_valid"] is True
     assert rows[0]["volume_basis"] == "AS_OF_SHARE_COUNT"
     assert rows[0]["price_basis"] == "CORPORATE_ACTION_ADJUSTED"
     assert rows[0]["data_mode"] == "END_OF_DAY_POINT_IN_TIME"
@@ -63,6 +64,10 @@ def test_bulk_point_in_time_history_uses_one_query_and_preserves_adjusted_identi
     assert "market_eod_adjusted_bars" in query
     assert "market_corporate_actions" in query
     assert "share_actions AS" in query
+    assert "share_adjustment_valid" in query
+    split_formula = query.split("WHEN ca.action_type='split'", 1)[1].split("WHEN ca.action_type='bonus'", 1)[0]
+    assert "ratio_num" not in split_formula
+    assert "ca.face_value_to::numeric / ca.face_value_from::numeric" in split_formula
     assert "history.valid_from < ca.ex_date" in query
     assert "ca.action_type IN ('split', 'bonus')" in query
     assert "ROW_NUMBER() OVER" in query
