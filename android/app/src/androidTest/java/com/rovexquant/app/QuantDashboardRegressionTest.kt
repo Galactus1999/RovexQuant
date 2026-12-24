@@ -123,8 +123,10 @@ class QuantDashboardRegressionTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag("strategy.run").performClick()
         composeRule.waitUntil(10_000) {
-            activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests &&
-                composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty()
+            activity.fakeRepository.instrumentHistoryRequestCount > initialHistoryRequests
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("strategy.metric.rsi.14").fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(activity.fakeRepository.lastInstrumentProvider == "UPSTOX_V3_HISTORICAL")
         assertTrue(activity.fakeRepository.lastInstrumentSymbol == "RELIANCE")
@@ -386,8 +388,17 @@ class QuantDashboardRegressionTest {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("No local dataset loaded"))
+        composeRule.onNodeWithTag("scanner.list")
+            .performScrollToNode(hasText("Select daily strategies, then scan all available point-in-time instruments."))
+        composeRule.onNodeWithText(
+            "Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.mode.local").performClick()
+        composeRule.onNodeWithTag("scanner.local.list")
+            .performScrollToNode(hasText("No local dataset loaded"))
         composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
+        composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
         composeRule.onNodeWithText("More").performClick()
         composeRule.onNodeWithText("Signals").performClick()
         composeRule.onNodeWithText("Signals.").assertIsDisplayed()
@@ -411,6 +422,20 @@ class QuantDashboardRegressionTest {
     }
 
 
+
+
+    @Test fun strategyScannerPreservesOfflineLocalCsvResearchMode() {
+        waitForDashboard()
+        composeRule.onNodeWithText("Scan").performClick()
+        composeRule.onNodeWithTag("scanner.mode.local").performClick()
+        composeRule.onNodeWithTag("scanner.local.list")
+            .performScrollToNode(hasText("No local dataset loaded"))
+        composeRule.onNodeWithText("No local dataset loaded").assertIsDisplayed()
+        composeRule.onNodeWithText("Open AI data recovery").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner.mode.eod").performClick()
+        composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments.")
+            .assertIsDisplayed()
+    }
 
     @Test fun settingsWorkspaceSeparatesProviderCredentialsFromMarketDashboard() {
         waitForDashboard()
@@ -449,8 +474,8 @@ class QuantDashboardRegressionTest {
     @Test fun aiWorkspaceConnectsResearchToolsAndEodRecoveryActions() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open AI data recovery"))
-        composeRule.onNodeWithText("Open AI data recovery").performClick()
+        composeRule.onNodeWithTag("scanner.list").performScrollToNode(hasText("Open Quant AI research"))
+        composeRule.onNodeWithText("Open Quant AI research").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         // The research history is below the initial viewport in a LazyColumn.
@@ -522,17 +547,21 @@ class QuantDashboardRegressionTest {
         }
         composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(hasTestTag("ai.brief.output"))
         composeRule.onNodeWithTag("ai.brief.output").assertTextContains("Deterministic AI fixture response.")
-        composeRule.onNodeWithTag("ai.workspace.list").performScrollToNode(
-            hasText("No machine-verifiable source references returned.", substring = true)
-        )
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(
+                "No machine-verifiable source references returned.", substring = true
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("ai.workspace.list").performScrollToIndex(9)
         composeRule.onNodeWithText("No machine-verifiable source references returned.", substring = true).assertIsDisplayed()
     }
 
     @Test fun aiWorkspaceUsesAutomaticProviderDiscoveryAndProviderSwitches() {
         waitForDashboard()
         composeRule.onNodeWithText("Scan").performClick()
-        composeRule.onNodeWithTag("scanner.list").performScrollToIndex(8)
-        composeRule.onNodeWithTag("scanner.ai.recovery").performScrollTo().performClick()
+        composeRule.onNodeWithTag("scanner.list")
+            .performScrollToNode(hasTestTag("scanner.ai.recovery"))
+        composeRule.onNodeWithTag("scanner.ai.recovery").performClick()
         composeRule.onNodeWithText("Quant Intelligence.").assertIsDisplayed()
 
         waitForAutomaticProviderReadiness()
