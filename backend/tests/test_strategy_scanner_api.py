@@ -98,3 +98,32 @@ def test_strategy_scan_rejects_intraday_strategy_before_database_access(monkeypa
     )
     assert response.status_code == 422
     assert "does not support" in response.json()["detail"]
+
+
+def test_strategy_scan_excludes_unresolved_share_action_history(monkeypatch):
+    headers = _headers(monkeypatch)
+    bars = _bars()
+    bars[0]["share_adjustment_valid"] = False
+    monkeypatch.setattr(research_router, "latest_successful_eod_date", lambda exchange: date(2026, 3, 11))
+    monkeypatch.setattr(research_router, "point_in_time_universe", lambda exchange, as_of, limit: {
+        "total_members": 1,
+        "returned_members": 1,
+        "members_with_bars": 1,
+        "coverage_fraction": 1.0,
+        "members": [{
+            "isin": "INE002A01018", "symbol": "RELIANCE", "series": "EQ",
+            "bar_available": True, "adjustment_factor": 1.0,
+        }],
+    })
+    monkeypatch.setattr(research_router, "bulk_point_in_time_history", lambda *args, **kwargs: bars)
+
+    response = client.post(
+        "/api/v1/research/strategy-scan",
+        headers=headers,
+        json={"strategy_ids": ["breakout.volume_confirmed"], "max_results": 50},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["results"] == []
+    assert payload["eligible_with_valid_history"] == 0
+    assert payload["exclusions"]["UNRESOLVED_SHARE_ADJUSTMENT"] == 1
