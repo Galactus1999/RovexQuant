@@ -67,10 +67,11 @@ def test_point_in_time_symbol_history_rejects_reused_ticker_ambiguity(monkeypatc
 
 def test_point_in_time_universe_reports_membership_and_bar_coverage(monkeypatch):
     connection = _Connection([[
-        ("INE002A01018", "RELIANCE", date(1995, 1, 1), None, "tejhq_hf_parquet",
-         "EQ", 1200.0, 100000, "MATCHED", 2),
-        ("INE467B01029", "TCS", date(2004, 1, 1), None, "tejhq_hf_parquet",
-         None, None, None, None, 2),
+        ("INE002A01018", "RELIANCE", date(1995, 1, 1), None, "tejhq_symbol_history",
+         "EQ", 1200.0, 1180.0, 100000, "MATCHED", 0.983333333333,
+         "CORPORATE_ACTION_ADJUSTED", 2),
+        ("INE467B01029", "TCS", date(2004, 1, 1), None, "tejhq_symbol_history",
+         None, None, None, None, None, None, None, 2),
     ]])
     monkeypatch.setattr(eod_store, "connect", lambda: connection)
     result = eod_store.point_in_time_universe("NSE", as_of=date(2026, 1, 2))
@@ -79,6 +80,11 @@ def test_point_in_time_universe_reports_membership_and_bar_coverage(monkeypatch)
     assert result["coverage_fraction"] == 0.5
     assert result["point_in_time_coverage"] is False
     assert result["members"][0]["symbol"] == "RELIANCE"
+    assert result["members"][0]["raw_close"] == 1200.0
+    assert result["members"][0]["close"] == 1180.0
+    assert result["members"][0]["adjustment_factor"] == 0.983333333333
+    assert result["members"][0]["bar_available"] is True
+    assert result["members"][1]["bar_available"] is False
 
 
 def test_point_in_time_universe_performance_invalidates_index_on_low_coverage(monkeypatch):

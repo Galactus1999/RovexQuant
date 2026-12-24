@@ -182,7 +182,11 @@ fun RovexQuantApp(viewModelFactory: ViewModelProvider.Factory? = null) {
                         onSetSubscriptionMode = workspace::setMarketSubscriptionMode,
                         onToggleFullFeedInstrument = workspace::toggleFullFeedInstrument
                     )
-                    TerminalSection.SCANNER -> StrategyScannerScreen(onOpenAi = { selected = TerminalSection.AI })
+                    TerminalSection.SCANNER -> StrategyScannerScreen(
+                        session = activeSession,
+                        repository = workspace.repository,
+                        onOpenAi = { selected = TerminalSection.AI }
+                    )
                     TerminalSection.SIGNALS -> SignalsScreen()
                     TerminalSection.LAB -> ResearchLabScreen(
                         session = activeSession,

@@ -41,6 +41,10 @@ import com.rovexquant.app.data.model.NseMcpTool
 import com.rovexquant.app.data.model.QuantSession
 import com.rovexquant.app.data.model.TechnicalIndicators
 import com.rovexquant.app.data.model.TechnicalIndicatorPeriods
+import com.rovexquant.app.data.model.StrategyCatalogueEntry
+import com.rovexquant.app.data.model.StrategyScanRequest
+import com.rovexquant.app.data.model.StrategyScanMatch
+import com.rovexquant.app.data.model.StrategyScanResponse
 import com.rovexquant.app.domain.OhlcvBar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -539,6 +543,163 @@ object QuantApi {
             return parseTechnicalIndicatorsResponse(body, startIndex, bars.size)
         }
     }
+
+
+    fun fetchStrategyCatalogue(session: QuantSession): List<StrategyCatalogueEntry> {
+        val request = Request.Builder()
+            .url("${session.baseUrl}/api/v1/strategies")
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .get()
+            .build()
+        researchHttp.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(body, response.code))
+            require(body.toByteArray(Charsets.UTF_8).size <= 512 * 1024) {
+                "Strategy catalogue exceeds the 512 KB mobile safety limit."
+            }
+            val records = JSONArray(body)
+            return buildList {
+                for (index in 0 until records.length()) {
+                    val item = records.optJSONObject(index) ?: continue
+                    val fields = item.optJSONArray("required_fields") ?: JSONArray()
+                    val requiredFields = buildList {
+                        for (fieldIndex in 0 until fields.length()) {
+                            fields.optString(fieldIndex).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                    add(StrategyCatalogueEntry(
+                        strategyId = item.optString("strategy_id"),
+                        name = item.optString("name"),
+                        family = item.optString("family"),
+                        horizon = item.optString("horizon"),
+                        formula = item.optString("formula"),
+                        useCase = item.optString("use_case"),
+                        benefit = item.optString("benefit"),
+                        requiredFields = requiredFields,
+                        executionStatus = item.optString("execution_status"),
+                        validationStatus = item.optString("validation_status"),
+                        version = item.optString("version"),
+                        description = item.optString("description")
+                    ))
+                }
+            }
+        }
+    }
+
+    fun scanStrategies(
+        session: QuantSession,
+        scan: StrategyScanRequest
+    ): StrategyScanResponse {
+        require(scan.exchange.uppercase(Locale.ROOT) in setOf("NSE", "BSE")) {
+            "Exchange must be NSE or BSE."
+        }
+        require(scan.strategyIds.isNotEmpty() && scan.strategyIds.size <= 6) {
+            "Select between one and six daily strategies."
+        }
+        require(scan.strategyIds.distinct().size == scan.strategyIds.size) {
+            "Duplicate strategy selections are not allowed."
+        }
+        require(scan.minimumPrice.isFinite() && scan.minimumPrice >= 0.0)
+        require(scan.minimumAverageTurnover.isFinite() && scan.minimumAverageTurnover >= 0.0)
+        require(scan.maxResults in 1..2000)
+
+        val payload = JSONObject()
+            .put("exchange", scan.exchange.uppercase(Locale.ROOT))
+            .put("strategy_ids", JSONArray(scan.strategyIds))
+            .put("allow_unadjusted", scan.allowUnadjusted)
+            .put("include_context", scan.includeContext)
+            .put("include_trade_to_trade", scan.includeTradeToTrade)
+            .put("minimum_price", scan.minimumPrice)
+            .put("minimum_average_turnover", scan.minimumAverageTurnover)
+            .put("max_results", scan.maxResults)
+        val request = Request.Builder()
+            .url("${session.baseUrl}/api/v1/research/strategy-scan")
+            .header("Authorization", "Bearer ${session.accessToken}")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        researchHttp.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(apiError(body, response.code))
+            require(body.toByteArray(Charsets.UTF_8).size <= 2 * 1024 * 1024) {
+                "Strategy scan response exceeds the 2 MB mobile safety limit."
+            }
+            val root = JSONObject(body)
+            val exclusionsJson = root.optJSONObject("exclusions") ?: JSONObject()
+            val exclusions = buildMap {
+                val keys = exclusionsJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, exclusionsJson.optInt(key))
+                }
+            }
+            val countsJson = root.optJSONObject("strategy_counts") ?: JSONObject()
+            val strategyCounts = buildMap {
+                val strategyKeys = countsJson.keys()
+                while (strategyKeys.hasNext()) {
+                    val strategyId = strategyKeys.next()
+                    val counts = countsJson.optJSONObject(strategyId) ?: JSONObject()
+                    val values = buildMap {
+                        val signalKeys = counts.keys()
+                        while (signalKeys.hasNext()) {
+                            val key = signalKeys.next()
+                            put(key, counts.optInt(key))
+                        }
+                    }
+                    put(strategyId, values)
+                }
+            }
+            val resultsJson = root.optJSONArray("results") ?: JSONArray()
+            val results = buildList {
+                for (index in 0 until resultsJson.length()) {
+                    val item = resultsJson.optJSONObject(index) ?: continue
+                    val turnover = if (item.isNull("average_turnover_20")) null
+                        else item.optDouble("average_turnover_20", Double.NaN).takeIf { it.isFinite() }
+                    add(StrategyScanMatch(
+                        isin = item.optString("isin"),
+                        symbol = item.optString("symbol"),
+                        strategyId = item.optString("strategy_id"),
+                        signal = item.optString("signal"),
+                        direction = item.optString("direction"),
+                        signalKind = item.optString("signal_kind"),
+                        asOf = item.optString("as_of"),
+                        close = item.optDouble("close"),
+                        volume = item.optLong("volume"),
+                        rawVolume = item.optLong("raw_volume", item.optLong("volume")),
+                        volumeBasis = item.optString("volume_basis", "RAW_AS_TRADED"),
+                        averageTurnover20 = turnover,
+                        priceBasis = item.optString("price_basis"),
+                        provider = item.optString("provider").takeIf { it.isNotBlank() && it != "null" },
+                        qualityStatus = item.optString("quality_status").takeIf { it.isNotBlank() && it != "null" },
+                        barsUsed = item.optInt("bars_used")
+                    ))
+                }
+            }
+            return StrategyScanResponse(
+                exchange = root.optString("exchange"),
+                asOf = root.optString("as_of"),
+                universeTotalMembers = root.optInt("universe_total_members"),
+                universeMembersWithAsOfBars = root.optInt("universe_members_with_as_of_bars"),
+                universeCoverageFraction = root.optDouble("universe_coverage_fraction"),
+                historyRowsReceived = root.optInt("history_rows_received"),
+                universeMembers = root.optInt("universe_members"),
+                membersWithHistory = root.optInt("members_with_history"),
+                eligibleWithValidHistory = root.optInt("eligible_with_valid_history"),
+                matchesTotal = root.optInt("matches_total"),
+                matchesReturned = root.optInt("matches_returned"),
+                resultsTruncated = root.optBoolean("results_truncated"),
+                exclusions = exclusions,
+                strategyCounts = strategyCounts,
+                results = results,
+                dataMode = root.optString("data_mode"),
+                source = root.optString("source"),
+                universeMethod = root.optString("universe_method"),
+                executionMode = root.optString("execution_mode"),
+                priceBasisPolicy = root.optString("price_basis_policy"),
+                volumeBasisPolicy = root.optString("volume_basis_policy", "RAW_AS_TRADED")
+            )
+        }
+    }
+
 
     fun fetchEventStudy(
         session: QuantSession,

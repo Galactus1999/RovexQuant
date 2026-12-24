@@ -1,5 +1,6 @@
 """Validated HTTP contracts for deterministic research calculations."""
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -35,3 +36,15 @@ class BacktestRequest(BaseModel):
     commission_bps: float = Field(default=5, ge=0)
     slippage_bps: float = Field(default=5, ge=0)
     periods_per_year: int | None = Field(default=None, ge=1, le=100000)
+
+
+class StrategyScanRequest(BaseModel):
+    exchange: Literal["NSE", "BSE"] = "NSE"
+    as_of: date | None = None
+    strategy_ids: list[str] = Field(min_length=1, max_length=6)
+    allow_unadjusted: bool = False
+    include_context: bool = False
+    include_trade_to_trade: bool = False
+    minimum_price: float = Field(default=0, ge=0, le=10000000)
+    minimum_average_turnover: float = Field(default=0, ge=0, le=1000000000000)
+    max_results: int = Field(default=500, ge=1, le=2000)
