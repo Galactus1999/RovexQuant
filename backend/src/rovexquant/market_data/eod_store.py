@@ -549,23 +549,22 @@ def bulk_point_in_time_history(
                 share_actions AS (
                     SELECT action_identity.isin, ca.ex_date,
                            CASE
-                               WHEN ca.action_type='split'
-                                AND ca.face_value_from > 0 AND ca.face_value_to > 0
-                               THEN (ca.face_value_to / ca.face_value_from) *
-                                    CASE
-                                        WHEN ca.ratio_num IS NOT NULL AND ca.ratio_den > 0
-                                         AND ca.ratio_num::numeric + ca.ratio_den::numeric > 0
-                                        THEN ca.ratio_den::numeric /
-                                             (ca.ratio_num::numeric + ca.ratio_den::numeric)
-                                        ELSE 1.0
-                                    END
-                               WHEN ca.action_type='bonus'
-                                AND ca.ratio_num IS NOT NULL AND ca.ratio_num >= 0
-                                AND ca.ratio_den > 0
-                                AND ca.ratio_num::numeric + ca.ratio_den::numeric > 0
-                               THEN ca.ratio_den::numeric /
-                                    (ca.ratio_num::numeric + ca.ratio_den::numeric)
-                               ELSE 1.0
+                               WHEN ca.action_type='split' THEN
+                                   CASE
+                                       WHEN ca.face_value_from IS NOT NULL AND ca.face_value_from > 0
+                                        AND ca.face_value_to IS NOT NULL AND ca.face_value_to > 0
+                                       THEN ca.face_value_to::numeric / ca.face_value_from::numeric
+                                       ELSE NULL
+                                   END
+                               WHEN ca.action_type='bonus' THEN
+                                   CASE
+                                       WHEN ca.ratio_num IS NOT NULL AND ca.ratio_num > 0
+                                        AND ca.ratio_den IS NOT NULL AND ca.ratio_den > 0
+                                       THEN ca.ratio_den::numeric /
+                                            (ca.ratio_num::numeric + ca.ratio_den::numeric)
+                                       ELSE NULL
+                                   END
+                               ELSE NULL
                            END AS factor
                     FROM market_corporate_actions ca
                     JOIN LATERAL (
@@ -590,7 +589,16 @@ def bulk_point_in_time_history(
                 ),
                 share_factors AS (
                     SELECT days.isin, days.trading_date,
-                           COALESCE(EXP(SUM(LN(share_action.factor))), 1.0) AS share_adjustment_factor
+                           CASE
+                               WHEN COUNT(share_action.ex_date) FILTER (
+                                   WHERE share_action.factor IS NULL
+                               ) = 0
+                               THEN COALESCE(EXP(SUM(LN(share_action.factor))), 1.0)
+                               ELSE NULL
+                           END AS share_adjustment_factor,
+                           COUNT(share_action.ex_date) FILTER (
+                               WHERE share_action.factor IS NULL
+                           ) = 0 AS share_adjustment_valid
                     FROM bar_days days
                     LEFT JOIN share_actions share_action
                       ON share_action.isin=days.isin
@@ -611,7 +619,8 @@ def bulk_point_in_time_history(
                            CASE WHEN adjusted.adjusted_close IS NULL
                                 THEN 'RAW_CLOSE' ELSE 'CORPORATE_ACTION_ADJUSTED' END AS price_basis,
                            adjusted.adjustment_factor,
-                           share_factors.share_adjustment_factor
+                           share_factors.share_adjustment_factor,
+                           share_factors.share_adjustment_valid
                     FROM market_eod_bars AS bar
                     JOIN requested ON requested.isin = bar.isin
                     JOIN bar_days days
@@ -651,7 +660,7 @@ def bulk_point_in_time_history(
                 SELECT isin, symbol, series, trading_date, open, high, low, close,
                        previous_close, volume, turnover, provider, quality_status,
                        source_retrieved_at, trades, price_basis, adjustment_factor,
-                       share_adjustment_factor
+                       share_adjustment_factor, share_adjustment_valid
                 FROM ranked
                 WHERE row_number <= %s
                 ORDER BY isin, trading_date
@@ -669,20 +678,22 @@ def bulk_point_in_time_history(
     result = []
     for row in rows:
         raw_volume = int(row[9])
-        share_factor = float(row[17]) if row[17] is not None else 1.0
-        if not share_factor > 0:
-            raise EodStoreError("Point-in-time share-volume adjustment factor is invalid")
+        share_factor = float(row[17]) if row[17] is not None else None
+        share_adjustment_valid = bool(row[18]) and share_factor is not None and share_factor > 0
         result.append({
             "isin": row[0], "symbol": row[1], "series": row[2], "date": row[3].isoformat(),
             "open": float(row[4]), "high": float(row[5]), "low": float(row[6]), "close": float(row[7]),
             "previous_close": float(row[8]) if row[8] is not None else None,
-            "volume": int(round(raw_volume / share_factor)), "raw_volume": raw_volume,
-            "share_adjustment_factor": share_factor, "turnover": float(row[10]) if row[10] is not None else None,
+            "volume": int(round(raw_volume / share_factor)) if share_adjustment_valid else None,
+            "raw_volume": raw_volume,
+            "share_adjustment_factor": share_factor if share_adjustment_valid else None,
+            "share_adjustment_valid": share_adjustment_valid,
+            "turnover": float(row[10]) if row[10] is not None else None,
             "provider": row[11], "quality_status": row[12], "retrieved_at": row[13].isoformat(),
             "trades": int(row[14]) if row[14] is not None else None,
             "price_basis": row[15],
             "adjustment_factor": float(row[16]) if row[16] is not None else None,
-            "volume_basis": "AS_OF_SHARE_COUNT",
+            "volume_basis": "AS_OF_SHARE_COUNT" if share_adjustment_valid else "UNRESOLVED_SHARE_ACTION",
             "data_mode": "END_OF_DAY_POINT_IN_TIME",
         })
     return result
