@@ -389,7 +389,7 @@ class QuantDashboardRegressionTest {
         composeRule.onNodeWithText("Scan").performClick()
         composeRule.onNodeWithText("Strategy scanner.").assertIsDisplayed()
         composeRule.onNodeWithTag("scanner.list")
-            .performScrollToNode(hasText("Select daily strategies, then scan all available point-in-time instruments."))
+            .performScrollToNode(hasText("Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used."))
         composeRule.onNodeWithText(
             "Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used."
         ).assertIsDisplayed()
@@ -435,7 +435,7 @@ class QuantDashboardRegressionTest {
             .performScrollToNode(hasText("Open AI data recovery"))
         composeRule.onNodeWithText("Open AI data recovery").assertIsDisplayed()
         composeRule.onNodeWithTag("scanner.mode.eod").performClick()
-        composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments.")
+        composeRule.onNodeWithText("Select daily strategies, then scan all available point-in-time instruments. No fixed watchlist is used.")
             .assertIsDisplayed()
     }
 
