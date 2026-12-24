@@ -5,8 +5,6 @@ import hashlib
 import os
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
-from datetime import date, datetime, timezone
-from uuid import uuid4
 
 import psycopg
 import pytest
