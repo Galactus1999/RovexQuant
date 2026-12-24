@@ -521,17 +521,20 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_and_fails_closed(migra
     ]
     targets = []
     symbols = []
+    action_symbols = []
     isins = []
     for case in cases:
         isin = "IN" + uuid4().hex[:10].upper()
         symbol = "SCN" + uuid4().hex[:8].upper()
         targets.append({"isin": isin})
         symbols.append(symbol)
+        action_symbol = f"OLD{symbol}" if case["action_type"] == "bonus" else symbol
+        action_symbols.append(action_symbol)
         isins.append(isin)
 
     try:
         with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
-            for case, target, symbol in zip(cases, targets, symbols):
+            for case, target, symbol, action_symbol in zip(cases, targets, symbols, action_symbols):
                 isin = target["isin"]
                 source_hash = "a" * 64
                 connection.execute(
@@ -579,7 +582,7 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_and_fails_closed(migra
                               'tejhq_hf_parquet', %s, %s)
                     """,
                     (
-                        uuid4(), symbol, isin, ex_date, case["action_type"],
+                        uuid4(), action_symbol, isin, ex_date, case["action_type"],
                         case["ratio_num"], case["ratio_den"], case["face_value_from"],
                         case["face_value_to"], f"scanner fixture {symbol}", "c" * 64, now,
                     ),
@@ -602,7 +605,7 @@ def test_postgres_bulk_history_normalizes_split_and_bonus_and_fails_closed(migra
         with psycopg.connect(migrated_postgres, sslmode="disable") as connection:
             connection.execute(
                 "DELETE FROM market_corporate_actions WHERE symbol = ANY(%s)",
-                (symbols,),
+                (action_symbols,),
             )
             connection.execute(
                 "DELETE FROM market_eod_adjusted_bars WHERE symbol = ANY(%s)",
