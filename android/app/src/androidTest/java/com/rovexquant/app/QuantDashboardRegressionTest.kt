@@ -16,7 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,13 +42,11 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class QuantDashboardRegressionTest {
-    // Compose 1.7.6's v1 Android test environment creates its internal TestScope
-    // from this rule's effect dispatcher, then drains that scope with runTest during
-    // teardown. A supplied StandardTestDispatcher queues repeatOnLifecycle cleanup
-    // until that drain; it is then resumed on the instrumentation thread, where
-    // LifecycleRegistry.removeObserver is forbidden. Keep the v1 default
-    // UnconfinedTestDispatcher so cleanup resumes inline on the main-thread
-    // lifecycle transition.
+    // Compose test v2 uses StandardTestDispatcher rather than v1's
+    // UnconfinedTestDispatcher. This keeps composition work queued and ordered
+    // through the test scheduler instead of running inline on whichever thread
+    // happens to advance the test clock, preventing cross-thread layout/draw
+    // observation in SnapshotStateObserver.
     @get:Rule val composeRule = createAndroidComposeRule<QuantTestActivity>()
 
     private fun waitForDashboard() {
@@ -153,14 +151,28 @@ class QuantDashboardRegressionTest {
         }
         composeRule.onNodeWithTag("copilot.input").assertIsDisplayed()
         composeRule.onNodeWithTag("copilot.send").assertIsDisplayed()
+        // The metric peek must seed a non-empty prompt; a visible but disabled
+        // send button would otherwise make performClick a silent no-op.
+        composeRule.onNodeWithTag("copilot.input")
+            .assertTextContains("Explain this metric in the context of", substring = true)
+            .assertTextContains("RELIANCE", substring = true)
+        composeRule.onNodeWithTag("copilot.send").assertIsEnabled()
+
         val chatRequestsBeforeCopilotSend = activity.fakeRepository.aiChatRequestCount
         composeRule.onNodeWithTag("copilot.send").performClick()
+        // Separate dispatch from rendering so a timeout identifies whether the
+        // click failed to submit or the response failed to reach Compose state.
         composeRule.waitUntil(10_000) {
-            activity.fakeRepository.aiChatRequestCount > chatRequestsBeforeCopilotSend &&
-                composeRule.onAllNodesWithTag("copilot.message.content.1").fetchSemanticsNodes().isNotEmpty()
+            activity.fakeRepository.aiChatRequestCount > chatRequestsBeforeCopilotSend
         }
-        // Assert the actual Text semantics node, not its unmerged Column parent.
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag("copilot.message.content.1").fetchSemanticsNodes().isNotEmpty()
+        }
+        // The sheet auto-scrolls to the newly appended assistant item. Assert
+        // viewport visibility as well as content so an off-screen lazy item
+        // cannot make this interaction appear successful.
         composeRule.onNodeWithTag("copilot.message.content.1")
+            .assertIsDisplayed()
             .assertTextEquals("Deterministic AI fixture response.")
     }
 
